@@ -8,6 +8,8 @@ export function escapeHtml(value) {
 
 export const entityNames = { organization: '机构', teacher: '教师', student: '学生', parent: '家长', account: '后台账号' };
 const h = escapeHtml;
+const adminPasswordMinLength = 8;
+const adminPasswordMaxLength = 128;
 
 function mark() {
   return '<span class="brand-mark" aria-hidden="true"><i></i></span>';
@@ -29,7 +31,7 @@ export function waitingView() {
   return `<main class="connecting"><div>${mark()}<p role="status">正在连接管理服务</p></div></main>`;
 }
 
-export function loginView(message = '') {
+export function loginView(message = '', notice = '') {
   return `<main class="login">
     <section class="login-brand" aria-label="托管管理后台">
       <div class="login-wordmark">${mark()}<strong>托管管理后台</strong></div>
@@ -43,8 +45,9 @@ export function loginView(message = '') {
     <section class="login-content" aria-labelledby="login-title">
       <form id="login-form" class="login-form" method="post">
         <h2 id="login-title">管理员登录</h2>
+        ${notice ? `<p class="login-notice" role="status">${h(notice)}</p>` : ''}
         <label class="field"><span>管理员账号</span><input name="username" autocomplete="username" required></label>
-        <label class="field"><span>密码</span><input type="password" name="password" autocomplete="current-password" required></label>
+        ${passwordField('password', '密码', { id: 'login-password', current: true, markRequired: false })}
         <p class="form-error" role="alert"${message ? '' : ' hidden'}>${h(message)}</p>
         <button type="submit" class="button button-primary login-submit">登录 <span class="button-arrow" aria-hidden="true">→</span></button>
       </form>
@@ -113,8 +116,11 @@ function sidebar(state, organization, menus) {
       </div>
       <div class="sidebar-account">
         <div class="account-initial" aria-hidden="true">${h(Array.from(state.session?.username || '管')[0].toUpperCase())}</div>
-        <div><strong>${h(state.session?.username)}</strong><small>${platform ? '平台管理员' : '机构管理员'}</small></div>
-        ${action('退出登录', 'logout', { style: 'sidebar-logout' })}
+        <div class="sidebar-account-identity"><strong>${h(state.session?.username)}</strong><small>${platform ? '超级管理员' : '机构管理员'}</small></div>
+        <div class="sidebar-account-actions">
+          ${action('修改密码', 'change-password', { style: 'sidebar-account-action' })}
+          ${action('退出登录', 'logout', { style: 'sidebar-account-action' })}
+        </div>
       </div>
       ${platform ? `<button type="button" class="sidebar-nav-button account-nav" data-action="open-accounts"${state.section === 'accounts' ? ' aria-current="page"' : ''}>后台账号</button>` : ''}
     </div>
@@ -135,7 +141,7 @@ function organizationBody(state) {
     return note('加载机构失败', state.organizationsError, action('重新加载', 'reload-organizations'));
   }
   if (!state.organizationId) {
-    if (state.session.role !== 'platform') return note('暂无已授权机构', '请联系平台管理员分配机构。');
+    if (state.session.role !== 'platform') return note('暂无已授权机构', '请联系超级管理员分配机构。');
     return `<section class="empty-workspace">${mark()}
       <h1>新建一个机构</h1><p>创建机构后即可添加老师和学生。</p>${addButton('organization')}</section>`;
   }
@@ -212,7 +218,7 @@ export function workspaceView(state) {
   const activeMenu = menus.find(({ key }) => (key === 'personnel' ? 'organizations' : key) === state.section);
   const showingAccounts = state.section === 'accounts';
   const sectionName = showingAccounts ? '平台管理' : activeMenu?.label || '工作台';
-  let body = note('暂无可用菜单', '请联系平台管理员分配菜单权限。');
+  let body = note('暂无可用菜单', '请联系超级管理员分配菜单权限。');
   if (showingAccounts) body = accountsBody(state);
   else if (activeMenu?.key === 'personnel') body = organizationBody(state);
   else if (activeMenu) {
@@ -489,7 +495,10 @@ function accountsBody(state) {
     ${cell('机构权限', h(item.organizationIds.map(id => Object.hasOwn(names, id) ? names[id] : id).join('、') || '—'))}
     ${cell('菜单权限', allowedAccountMenus(item).map(({ label }) => `<span class="account-menu-tag">${h(label)}</span>`).join(' ') || '未授权')}
     ${cell('状态', status(item.active !== false))}
-    ${cell('操作', action('编辑', 'edit-account', { key: item.username, style: 'text-button' }))}
+    ${cell('操作', `<div class="row-actions">
+      ${action('编辑', 'edit-account', { key: item.username, style: 'text-button' })}
+      ${action('重置密码', 'reset-password', { key: item.username, style: 'text-button' })}
+    </div>`)}
   </tr>`));
   return `<section class="organization-heading" aria-labelledby="account-title"><div><h1 id="account-title">后台账号</h1>
     <p>创建机构管理员账号，设置可管理的机构和可使用的菜单。</p></div>${addButton('account')}</section>
@@ -500,12 +509,31 @@ function accountsBody(state) {
 function field(name, label, value = '', options = {}) {
   const { type = 'text', required, readonly, minlength, maxlength = 100, min, max, placeholder, className = '' } = options;
   return `<label class="field ${className}"><span>${h(label)}${required ? ' <span class="required" aria-hidden="true">*</span>' : ''}</span>
-    <input type="${type}" name="${h(name)}" value="${h(value)}" autocomplete="${type === 'password' ? 'new-password' : 'off'}"
+    <input type="${type}" name="${h(name)}" value="${h(value)}" autocomplete="off"
       ${required ? 'required' : ''} ${readonly ? 'readonly' : ''} ${minlength == null ? '' : `minlength="${minlength}"`}
       ${max == null ? '' : `max="${max}"`} ${min == null ? '' : `min="${min}"`}
       ${placeholder ? `placeholder="${h(placeholder)}"` : ''}
       ${type === 'number' ? '' : `maxlength="${maxlength}"`}>
   </label>`;
+}
+
+function passwordField(name, label, { id = `editor-${name}`, current = false, markRequired = true } = {}) {
+  return `<div class="field">
+    <label class="password-label" for="${h(id)}">${h(label)}${markRequired ? ' <span class="required" aria-hidden="true">*</span>' : ''}</label>
+    <div class="password-control">
+      <input id="${h(id)}" name="${h(name)}" type="password" autocomplete="${current ? 'current-password' : 'new-password'}"
+        spellcheck="false" autocapitalize="none" maxlength="${adminPasswordMaxLength}"${current ? '' : ` minlength="${adminPasswordMinLength}"`} required>
+      <button type="button" class="password-toggle" data-action="toggle-password" data-password-label="${h(label)}"
+        aria-controls="${h(id)}" aria-label="显示${h(label)}" title="显示${h(label)}">
+        <svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/>
+        </svg>
+        <svg class="password-eye-off" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 3l18 18M10.3 6.2A9 9 0 0 1 12 6c6 0 9.5 6 9.5 6a14.9 14.9 0 0 1-2.5 3M6.2 7.9A14.6 14.6 0 0 0 2.5 12s3.5 6 9.5 6a9.6 9.6 0 0 0 4.1-.9M10.2 10.2a2.6 2.6 0 0 0 3.6 3.6"/>
+        </svg>
+      </button>
+    </div>
+  </div>`;
 }
 
 function activeField(active, label = '账号状态') {
@@ -608,7 +636,7 @@ function editorSelectionActions(group, label, paginated = false) {
 function accountFields(item, editing) {
   const allowedKeys = new Set(adminMenuKeys(item));
   return `${field('username', '登录账号', item.username, { required: true, readonly: editing, minlength: 3, maxlength: 64 })}
-    ${field('password', editing ? '重置密码（选填）' : '初始密码', '', { type: 'password', required: !editing, minlength: 12, maxlength: 128 })}
+    ${editing ? '' : passwordField('password', '初始密码')}
     <fieldset class="permission-fields"><legend>菜单权限</legend>
       ${editorSelectionActions('menuKeys', '菜单权限选择')}
       ${INSTITUTION_ADMIN_MENUS.map(({ key, label }) => `<label class="choice-row">
@@ -666,6 +694,7 @@ export function editorView(editor, detail, session) {
   let title = `${original ? '编辑' : '新增'}${entityNames[entity] || ''}`;
   let label = original ? '保存修改' : `新增${entityNames[entity] || ''}`;
   const item = original || {};
+  let subtitle = entity === 'organization' || entity === 'account' ? '' : detail?.organization.name;
   let fields;
   if (entity === 'organization') {
     fields = `${field('name', '机构名称', item.name, { required: true, maxlength: 60 })}
@@ -679,6 +708,15 @@ export function editorView(editor, detail, session) {
          <p class="editor-hint">停用后，名下学生会转为待分配。</p>`}`;
   } else if (entity === 'account') {
     fields = accountFields(item, Boolean(original));
+  } else if (entity === 'changePassword' || entity === 'resetPassword') {
+    const changingOwn = entity === 'changePassword';
+    title = changingOwn ? '修改密码' : '重置密码';
+    label = changingOwn ? '保存新密码' : '确认重置';
+    subtitle = changingOwn ? session.username : `机构管理员 · ${item.username}`;
+    fields = `${changingOwn ? passwordField('currentPassword', '当前密码', { current: true }) : ''}
+      ${passwordField('newPassword', '新密码')}
+      ${passwordField('confirmPassword', '确认新密码')}
+      <p class="editor-hint">新密码须为 ${adminPasswordMinLength}–${adminPasswordMaxLength} 个字符。${changingOwn ? '修改后请用新密码重新登录。' : '重置后，该账号需用新密码重新登录。'}</p>`;
   } else if (entity === 'teacherPermissions') {
     title = '权限设置';
     const financeFields = canAccessAdminMenu(session, 'finance') ? `
@@ -735,7 +773,7 @@ export function editorView(editor, detail, session) {
   return `<form id="editor-form" class="editor-form" method="post">
     <header class="editor-head"><div>
       <h2 id="editor-title">${h(title)}</h2>
-      ${entity === 'organization' || entity === 'account' ? '' : `<p>${h(detail.organization.name)}</p>`}
+      ${subtitle ? `<p>${h(subtitle)}</p>` : ''}
     </div>
     <button type="button" class="editor-close" data-action="close-editor" aria-label="关闭">×</button></header>
     <div class="editor-body">${fields}</div>

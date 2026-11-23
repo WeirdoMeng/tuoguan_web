@@ -1,5 +1,6 @@
 import './tools.css';
 import { request } from './api.js';
+import { createStoryWorkspace, idiomStoryToolKey, storyToolKey } from './stories.js';
 import { escapeHtml as h } from './views.js';
 
 const MAX_CATEGORIES = 30;
@@ -88,11 +89,14 @@ function toolIconField() {
 }
 
 function toolAdControls(item) {
+  const hideToolAd = item.key === storyToolKey ? ' hidden' : '';
+  const showStoryHelp = item.key === storyToolKey || item.key === idiomStoryToolKey;
   return `<div class="tools-ad-settings" role="group" aria-label="激励视频设置">
-    <div class="tools-ad-toggle">
+    <p class="tools-story-ad-help" data-tools-story-ad-help${showStoryHelp ? '' : ' hidden'}>播放广告的开关和概率在故事管理里按篇设置。</p>
+    <div class="tools-ad-toggle" data-tools-entrance-ad${hideToolAd}>
       <div>
-        <strong id="tools-ad-label">激励视频</strong>
-        <p id="tools-ad-help">开启后按概率触发，0% 不弹出。</p>
+        <strong id="tools-ad-label">${toolAdLabel(item.key)}</strong>
+        <p id="tools-ad-help">${toolAdHelp(item.key)}</p>
       </div>
       <label class="tools-switch">
         <input type="checkbox" role="switch" name="adEnabled" aria-labelledby="tools-ad-label"
@@ -100,7 +104,7 @@ function toolAdControls(item) {
         <span class="tools-switch-track" aria-hidden="true"></span>
       </label>
     </div>
-    <label class="field tools-ad-probability"><span>触发概率</span>
+    <label class="field tools-ad-probability" data-tools-entrance-ad${hideToolAd}><span>触发概率</span>
       <span class="tools-percent-input">
         <input type="number" name="adProbability" inputmode="numeric" min="0" max="100" step="1" required
           aria-describedby="tools-ad-help tools-ad-problem"
@@ -112,7 +116,7 @@ function toolAdControls(item) {
     <div class="tools-ad-toggle tools-ad-exemption">
       <div>
         <strong id="tools-ad-exemption">教师端免广告</strong>
-        <p id="tools-ad-exemption-help">开启后教师直接使用工具，家长仍按概率触发。</p>
+        <p id="tools-ad-exemption-help">${teacherAdHelp(item.key)}</p>
       </div>
       <label class="tools-switch">
         <input type="checkbox" role="switch" name="teacherAdExempt" aria-labelledby="tools-ad-exemption"
@@ -121,6 +125,32 @@ function toolAdControls(item) {
       </label>
     </div>
   </div>`;
+}
+
+function toolAdLabel(key) {
+  return key === idiomStoryToolKey ? '复制原文激励视频' : '激励视频';
+}
+
+function toolAdHelp(key) {
+  return key === idiomStoryToolKey ? '小程序点击复制原文时按此概率展示，0% 不展示。'
+    : '开启后，在导出 PDF 等工具内操作时按配置的概率展示。0% 不展示。';
+}
+
+function teacherAdHelp(key) {
+  if (key === storyToolKey) return '开启后教师播放故事免激励视频，家长仍按每篇故事的概率触发。';
+  if (key === idiomStoryToolKey) return '开启后教师播放故事和复制原文时免看激励视频，家长仍按各项设置触发。';
+  return '开启后教师使用工具时免看激励视频，家长仍按概率触发。';
+}
+
+function syncToolAdControls(form) {
+  const key = form.elements.namedItem('key').value.trim();
+  for (const section of form.querySelectorAll('[data-tools-entrance-ad]')) section.hidden = key === storyToolKey;
+  form.querySelector('[data-tools-story-ad-help]').hidden = key !== storyToolKey && key !== idiomStoryToolKey;
+  form.querySelector('#tools-ad-label').textContent = toolAdLabel(key);
+  form.querySelector('#tools-ad-help').textContent = toolAdHelp(key);
+  form.querySelector('#tools-ad-exemption-help').textContent = teacherAdHelp(key);
+  const probability = form.elements.namedItem('adProbability');
+  if (key === storyToolKey && !probability.validity.valid) probability.value = 0;
 }
 
 function readToolForm(form) {
@@ -153,6 +183,9 @@ function toolProblem(tool, tools, ownIndex = -1) {
 function toolRow(item, index, count, scope) {
   const connected = scope.toolNames.has(item.key);
   const roles = ROLES.filter(([field]) => item[field]).map(([, label]) => label).join('、') || '均隐藏';
+  const managesStories = connected && (item.key === storyToolKey || item.key === idiomStoryToolKey);
+  const adSummary = item.key === storyToolKey ? '激励视频按故事配置'
+    : `${toolAdLabel(item.key)} ${item.adEnabled ? item.adProbability + '%' : '关闭'}`;
   return `<li class="tools-entry" data-tools-row="${index}">
     <div class="tools-icon-preview tools-icon-list-preview" aria-hidden="true">${iconArtwork(iconUrl(scope.path, item.iconId), item.name)}</div>
     <div class="tools-entry-copy">
@@ -162,11 +195,12 @@ function toolRow(item, index, count, scope) {
       </div>
       <div class="tools-entry-details">
         <code>${h(item.key)}</code><span>${roles}</span>
-        <span>激励视频 ${item.adEnabled ? item.adProbability + '%' : '关闭'}</span>
+        <span>${adSummary}</span>
         ${item.teacherAdExempt ? '<span>教师端免广告</span>' : ''}
       </div>
     </div>
     <div class="tools-entry-actions">
+      ${managesStories ? control(item.key === idiomStoryToolKey ? '成语故事管理' : '故事管理', 'manage-stories', { key: item.key }) : ''}
       ${control('上移', 'move-tool-up', { disabled: index === 0, style: 'text-button', label: '向上移动 ' + item.name })}
       ${control('下移', 'move-tool-down', { disabled: index === count - 1, style: 'text-button', label: '向下移动 ' + item.name })}
       ${control('编辑', 'edit-tool', { style: 'text-button', label: '编辑 ' + item.name })}
@@ -254,6 +288,7 @@ function roleCounts(enabled, categories) {
 }
 
 export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
+  const stories = createStoryWorkspace({ root, handleUnauthorized });
   let organization = null;
   let catalog = null;
   let iconEditor = null;
@@ -646,7 +681,8 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
     }
     if (!catalog?.draft || catalog.saving) return;
     if (input.form?.id === 'tools-tool-form') {
-      if (input.hasAttribute('aria-invalid')) showToolProblem(input.form, null);
+      if (input.name === 'key') syncToolAdControls(input.form);
+      if (input.name === 'key' || input.hasAttribute('aria-invalid')) showToolProblem(input.form, null);
       return;
     }
     if (!field) return;
@@ -696,6 +732,9 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
     const list = current.draft.categories;
     const category = selectedCategory(current);
     switch (action) {
+      case 'manage-stories':
+        stories.open(button, key);
+        break;
       case 'add-category': {
         if (list.length >= MAX_CATEGORIES) return;
         const next = newCategory();
@@ -793,6 +832,7 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
   });
 
   function hide() {
+    stories.hide();
     clearIconEditor();
     organization = null;
     catalog = null;

@@ -194,6 +194,7 @@ button:disabled { cursor: wait; opacity: .62; }
 .login-submit { width: 100%; min-height: 48px; margin-top: 6px; font-size: 15px; }
 .login-submit .button-arrow { font-size: 17px; line-height: 1; }
 .login-form .form-error { margin-bottom: 12px; }
+.login-notice { margin-bottom: 18px; padding: 9px 12px; border-radius: 12px; background: var(--tint); color: var(--forest); font-size: 13px; line-height: 1.5; }
 
 .workspace {
   display: grid;
@@ -269,7 +270,7 @@ button:disabled { cursor: wait; opacity: .62; }
   line-height: 1;
 }
 .small-add { background: #345e4e; color: var(--nav-text); }
-.small-add:hover, .sidebar-logout:hover, .directory-toggle:hover { background: #416f57; }
+.small-add:hover, .directory-toggle:hover { background: #416f57; }
 .organization-nav { min-height: 0; overflow-y: auto; padding: 3px 4px 7px; scrollbar-width: thin; }
 .organization-option {
   width: 100%;
@@ -319,11 +320,13 @@ button:disabled { cursor: wait; opacity: .62; }
   border-radius: 16px 16px 16px 7px;
   background: #244d3e;
 }
-.sidebar-account > div:nth-child(2) { min-width: 0; flex: 1; }
+.sidebar-account-identity { min-width: 0; flex: 1; }
 .sidebar-account strong { font-size: 13px; }
 .sidebar-account small { margin-top: 3px; color: var(--nav-muted); font-size: 11px; }
 .account-initial { display: grid; width: 33px; height: 33px; place-items: center; border-radius: 50%; background: var(--tint); color: var(--forest); font-weight: 650; }
-.sidebar-logout { flex: none; min-height: 44px; padding: 5px 8px; border: 0; border-radius: 999px; background: transparent; color: var(--nav-text); font-size: 12px; }
+.sidebar-account-actions { display: grid; flex: 0 0 100%; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.sidebar-account-action { min-height: 44px; padding: 5px 4px; border: 1px solid #6d9480; border-radius: 10px; background: #3b6652; color: var(--nav-text); font-size: 12px; font-weight: 650; }
+.sidebar-account-action:not(:disabled):hover { background: #4a765e; }
 .sidebar :focus-visible { outline-color: #f2ffcc; }
 .sidebar .is-current:focus-visible { outline-color: #fcffe8; outline-offset: 2px; }
 
@@ -518,11 +521,32 @@ button:disabled { cursor: wait; opacity: .62; }
 .editor-foot .form-error { margin-bottom: 12px; }
 .form-error { padding: 9px 12px; border-radius: 12px; background: var(--error-bg); color: var(--error); font-size: 13px; line-height: 1.5; }
 .field { display: grid; gap: 7px; min-width: 0; }
-.field > span { color: var(--ink); font-size: 13px; font-weight: 650; }
+.field > span, .password-label { color: var(--ink); font-size: 13px; font-weight: 650; }
 .field .required { color: var(--error); }
 .field input, .field select { width: 100%; min-width: 0; min-height: 45px; padding: 9px 12px; border: 1px solid var(--field-line); border-radius: 14px; background: #f5f8f0; color: var(--ink); }
 .field input[readonly], .field select:disabled { border-color: var(--line); background: #ecf0e8; color: var(--muted); }
 .field input[type="number"] { appearance: textfield; }
+.password-control { position: relative; min-width: 0; }
+.field .password-control input { padding-inline-end: 52px; }
+.password-control input::-ms-reveal { display: none; }
+.password-toggle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 1px;
+  display: grid;
+  width: 44px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+}
+.password-toggle:not(:disabled):hover { background: var(--tint); color: var(--forest); }
+.password-toggle:focus-visible { outline-offset: -4px; }
+.password-toggle svg { width: 20px; height: 20px; }
+.password-eye-off, .password-control input[type="text"] + .password-toggle .password-eye { display: none; }
+.password-control input[type="text"] + .password-toggle .password-eye-off { display: block; }
 .editor-body .field input, .editor-body .field select { min-height: 49px; }
 .student-editor > .field + .form-grid { margin-top: 14px; }
 fieldset { min-width: 0; margin: 0 0 22px; padding: 0; border: 0; }
@@ -585,7 +609,7 @@ fieldset > .field + .form-grid, .field + .activation { margin-top: 13px; }
   .directory .organization-nav { max-height: 255px; }
   .directory-toggle .directory-chevron { transform: translateY(-2px) rotate(135deg); }
   .directory-toggle[aria-expanded="true"] .directory-chevron { transform: translateY(2px) rotate(-45deg); }
-  .sidebar-account { grid-row: 2; grid-column: 1; padding: 0 4px 0 7px; }
+  .sidebar-account { grid-row: 2; grid-column: 1; padding: 8px 4px 3px 7px; gap: 3px 7px; }
   .sidebar-account:last-child { grid-column: 1 / -1; }
   .account-nav { grid-row: 2; grid-column: 2; }
   .main { padding: 0 2px 35px; }

@@ -162,7 +162,7 @@ function hideMenuWorkspaces(except) {
   }
 }
 
-function setLogin(message) {
+function setLogin(message, notice) {
   sessionVersion++;
   directoryVersion++;
   organizationVersion++;
@@ -205,7 +205,7 @@ function setLogin(message) {
   state.recordsLoading = false;
   state.recordsError = '';
   resetFilters();
-  app.innerHTML = loginView(message);
+  app.innerHTML = loginView(message, notice);
 }
 
 function handleUnauthorized(error) {
@@ -534,7 +534,7 @@ async function updateCode(code, operation) {
 }
 
 function openEditor(entity, original, opener) {
-  if (dialog.open || (entity !== 'organization' && entity !== 'account' && !state.detail)) return;
+  if (!state.session || dialog.open || (!state.detail && !['organization', 'account', 'changePassword', 'resetPassword'].includes(entity))) return;
   editor = { entity, original, opener, saving: false };
   if (entity === 'account') {
     editor.organizations = new Set(original?.organizationIds || []);
@@ -703,6 +703,15 @@ function guardianValues(value, prefix = '', original) {
 }
 
 function entityPayload(entity, form, original) {
+  if (entity === 'changePassword' || entity === 'resetPassword') {
+    const fields = new FormData(form);
+    const newPassword = String(fields.get('newPassword') ?? '');
+    if (newPassword !== fields.get('confirmPassword')) {
+      form.elements.namedItem('confirmPassword').select();
+      throw new Error('两次输入的新密码不一致。');
+    }
+    return entity === 'changePassword' ? { currentPassword: fields.get('currentPassword'), newPassword } : { password: newPassword };
+  }
   const value = formValues(form);
   if (entity === 'account') {
     const fields = new FormData(form);
@@ -764,7 +773,8 @@ function entityPath(entity, original) {
   if (entity === 'organization') {
     return original ? '/organizations/' + encodeURIComponent(original.id) : '/organizations';
   }
-  if (entity === 'account') return '/accounts' + (original ? '/' + encodeURIComponent(original.username) : '');
+  if (entity === 'changePassword') return '/session/password';
+  if (entity === 'account' || entity === 'resetPassword') return '/accounts' + (original ? '/' + encodeURIComponent(original.username) : '');
   const organization = organizationPath();
   if (entity === 'delete') {
     if (original.kind === 'organization') return '/organizations/' + encodeURIComponent(original.id);
@@ -795,12 +805,25 @@ async function saveEditor(form) {
     for (const button of form.querySelectorAll('button')) button.disabled = true;
     submit.textContent = entity === 'delete' ? '正在删除' : '正在保存';
     const result = await request(entityPath(entity, original), {
-      method: entity === 'unlink' || entity === 'delete' ? 'DELETE' : entity === 'assign' || !original ? 'POST' : 'PATCH',
+      method: entity === 'unlink' || entity === 'delete' ? 'DELETE'
+        : entity === 'changePassword' || (original && entity !== 'assign') ? 'PATCH' : 'POST',
       body,
     });
     if (editor !== operation) return;
+    if (entity === 'changePassword') {
+      const { username } = state.session;
+      setLogin('', '密码已修改，请使用新密码登录。');
+      const login = app.querySelector('#login-form');
+      login.elements.namedItem('username').value = username;
+      login.elements.namedItem('password').focus();
+      return;
+    }
     operation.saving = false;
     closeEditor();
+    if (entity === 'resetPassword') {
+      showToast('密码已重置');
+      return;
+    }
     const completed = { review: '审核已提交', assign: '学生已分配', unlink: '绑定已解除', delete: '已删除', teacherPermissions: '权限已保存' };
     showToast(completed[entity] || (original ? '修改已保存' : entityNames[entity] + '已新增'));
     if (entity === 'organization') {
@@ -819,7 +842,10 @@ async function saveEditor(form) {
       if (entity === 'delete') document.querySelector('.record-tabs [aria-pressed="true"]')?.focus();
     }
   } catch (error) {
-    if (editor === operation && !handleUnauthorized(error)) formError(form, error.message);
+    if (editor === operation && !handleUnauthorized(error)) {
+      formError(form, error.message);
+      if (error.code === 'INVALID_CURRENT_PASSWORD') form.elements.namedItem('currentPassword')?.select();
+    }
   } finally {
     if (editor === operation && dialog.open) {
       operation.saving = false;
@@ -909,6 +935,16 @@ document.addEventListener('click', event => {
   if (!button) return;
   const { action, key } = button.dataset;
   switch (action) {
+    case 'toggle-password': {
+      const input = document.getElementById(button.getAttribute('aria-controls'));
+      if (!input) break;
+      const revealed = input.type === 'password';
+      input.type = revealed ? 'text' : 'password';
+      const label = (revealed ? '隐藏' : '显示') + button.dataset.passwordLabel;
+      button.setAttribute('aria-label', label);
+      button.title = label;
+      break;
+    }
     case 'toggle-directory':
       setDirectoryOpen(!state.directoryOpen);
       break;
@@ -962,6 +998,15 @@ document.addEventListener('click', event => {
     case 'edit-account': {
       const account = state.accounts.find(item => item.username === key);
       if (account) openEditor('account', account, button);
+      break;
+    }
+    case 'change-password':
+      openEditor('changePassword', null, button);
+      break;
+    case 'reset-password': {
+      if (state.session?.role !== 'platform') break;
+      const account = state.accounts.find(item => item.username === key);
+      if (account) openEditor('resetPassword', account, button);
       break;
     }
     case 'add':
