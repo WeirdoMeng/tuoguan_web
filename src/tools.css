@@ -322,16 +322,17 @@
 .tools-tool-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .tools-tool-body input[aria-invalid] { border-color: #bb6155; }
 .tools-tool-error { grid-column: 1 / -1; margin: 0; }
-.tools-ad-settings {
+.tools-ad-settings, .tools-practice-settings {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(82px, 104px);
-  align-items: center;
   gap: 8px 14px;
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--paper);
 }
+.tools-ad-settings { grid-template-columns: minmax(0, 1fr) minmax(82px, 104px); align-items: center; }
+.tools-practice-settings > strong { color: var(--forest); font-size: 14px; }
+#tools-practice-help { color: var(--muted); font-size: 12px; }
 .tools-ad-toggle {
   display: flex;
   flex-wrap: wrap;
@@ -407,5 +408,5 @@
   .tools-icon-field .tools-icon-preview { width: 52px; }
   .tools-tool-dialog .editor-head, .tools-tool-body, .tools-tool-dialog .editor-foot { padding-inline: 14px; }
   .tools-tool-fields { grid-template-columns: minmax(0, 1fr); }
-  .tools-ad-settings { padding-inline: 9px; gap: 6px 9px; }
+  .tools-ad-settings, .tools-practice-settings { padding-inline: 9px; gap: 6px 9px; }
 }

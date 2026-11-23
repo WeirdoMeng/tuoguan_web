@@ -23,6 +23,11 @@ const ICON_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const MAX_ICON_SIZE = 512 * 1024;
 const TOOL_DEFAULTS = { icon: '', iconId: '', adEnabled: false, adProbability: 0, teacherAdExempt: false };
 const NEW_TOOL = { ...TOOL_DEFAULTS, name: '', key: '', parentVisible: true, teacherVisible: true };
+const rmbPracticeToolKey = 'rmb-practice';
+const RMB_PRACTICE_RULES = [
+  { name: 'regularBeforeBonus', label: '免费试玩关卡数', min: 0, max: 100, fallback: 3 },
+  { name: 'bonusOrdersPerSet', label: '每次解锁关卡数', min: 1, max: 50, fallback: 5 },
+];
 
 function control(text, action, { key = '', disabled = false, style = 'button button-outline', label = '' } = {}) {
   return `<button type="button" class="${style}" data-tools-action="${action}"${key ? ` data-key="${h(key)}"` : ''}${label ? ` aria-label="${h(label)}"` : ''}${disabled ? ' disabled' : ''}>${text}</button>`;
@@ -128,10 +133,12 @@ function toolAdControls(item) {
 }
 
 function toolAdLabel(key) {
+  if (key === rmbPracticeToolKey) return '解锁关卡激励视频';
   return key === idiomStoryToolKey ? '复制原文激励视频' : '激励视频';
 }
 
 function toolAdHelp(key) {
+  if (key === rmbPracticeToolKey) return '免费试玩结束后，开启下一批关卡时按配置概率提示观看。完整观看后解锁设定的关卡数。';
   return key === idiomStoryToolKey ? '小程序点击复制原文时按此概率展示，0% 不展示。'
     : '开启后，在导出 PDF 等工具内操作时按配置的概率展示。0% 不展示。';
 }
@@ -139,11 +146,37 @@ function toolAdHelp(key) {
 function teacherAdHelp(key) {
   if (key === storyToolKey) return '开启后教师播放故事免激励视频，家长仍按每篇故事的概率触发。';
   if (key === idiomStoryToolKey) return '开启后教师播放故事和复制原文时免看激励视频，家长仍按各项设置触发。';
+  if (key === rmbPracticeToolKey) return '开启后教师可直接解锁后续关卡，家长仍按配置概率触发激励视频。';
   return '开启后教师使用工具时免看激励视频，家长仍按概率触发。';
 }
 
-function syncToolAdControls(form) {
+function isPracticeCount(value, { min, max }) {
+  return Number.isInteger(value) && value >= min && value <= max;
+}
+
+function rmbPracticeSettings(settings) {
+  return Object.fromEntries(RMB_PRACTICE_RULES.map(rule => {
+    const count = settings?.[rule.name];
+    return [rule.name, isPracticeCount(count, rule) ? count : rule.fallback];
+  }));
+}
+
+function toolPracticeControls(item) {
+  const settings = rmbPracticeSettings(item.rmbPractice);
+  return `<section class="tools-practice-settings" data-tools-rmb-practice aria-labelledby="tools-practice-title"${item.key === rmbPracticeToolKey ? '' : ' hidden'}>
+    <strong id="tools-practice-title">闯关规则</strong>
+    <div class="tools-tool-fields">${RMB_PRACTICE_RULES.map(rule => `<label class="field"><span>${rule.label}</span>
+      <input type="number" name="${rule.name}" inputmode="numeric" min="${rule.min}" max="${rule.max}" step="1" required
+        aria-describedby="tools-practice-help tools-practice-problem" value="${settings[rule.name]}">
+    </label>`).join('')}</div>
+    <p id="tools-practice-help">免费试玩关卡数填 0 时，从第一关开始按广告配置解锁。退出后可继续已解锁的关卡。</p>
+    <p class="form-error tools-tool-error" id="tools-practice-problem" data-tools-practice-error hidden></p>
+  </section>`;
+}
+
+function syncToolEditorFields(form) {
   const key = form.elements.namedItem('key').value.trim();
+  form.querySelector('[data-tools-rmb-practice]').hidden = key !== rmbPracticeToolKey;
   for (const section of form.querySelectorAll('[data-tools-entrance-ad]')) section.hidden = key === storyToolKey;
   form.querySelector('[data-tools-story-ad-help]').hidden = key !== storyToolKey && key !== idiomStoryToolKey;
   form.querySelector('#tools-ad-label').textContent = toolAdLabel(key);
@@ -155,14 +188,17 @@ function syncToolAdControls(form) {
 
 function readToolForm(form) {
   const fields = form.elements;
+  const key = fields.namedItem('key').value.trim();
   return {
     name: fields.namedItem('name').value.trim(),
-    key: fields.namedItem('key').value.trim(),
+    key,
     parentVisible: fields.namedItem('parentVisible').checked,
     teacherVisible: fields.namedItem('teacherVisible').checked,
     adEnabled: fields.namedItem('adEnabled').checked,
     adProbability: fields.namedItem('adProbability').valueAsNumber,
     teacherAdExempt: fields.namedItem('teacherAdExempt').checked,
+    ...(key === rmbPracticeToolKey ? { rmbPractice: Object.fromEntries(RMB_PRACTICE_RULES.map(({ name }) =>
+      [name, fields.namedItem(name).valueAsNumber])) } : {}),
   };
 }
 
@@ -177,6 +213,10 @@ function toolProblem(tool, tools, ownIndex = -1) {
   if (!Number.isInteger(tool.adProbability) || tool.adProbability < 0 || tool.adProbability > 100) {
     return { field: 'adProbability', message: '触发概率须为 0 至 100 的整数。' };
   }
+  if (key === rmbPracticeToolKey) {
+    const rule = RMB_PRACTICE_RULES.find(rule => !isPracticeCount(tool.rmbPractice?.[rule.name], rule));
+    if (rule) return { field: rule.name, message: `${rule.label}须为 ${rule.min} 至 ${rule.max} 的整数。` };
+  }
   return null;
 }
 
@@ -186,6 +226,7 @@ function toolRow(item, index, count, scope) {
   const managesStories = connected && (item.key === storyToolKey || item.key === idiomStoryToolKey);
   const adSummary = item.key === storyToolKey ? '激励视频按故事配置'
     : `${toolAdLabel(item.key)} ${item.adEnabled ? item.adProbability + '%' : '关闭'}`;
+  const practice = item.key === rmbPracticeToolKey ? item.rmbPractice : null;
   return `<li class="tools-entry" data-tools-row="${index}">
     <div class="tools-icon-preview tools-icon-list-preview" aria-hidden="true">${iconArtwork(iconUrl(scope.path, item.iconId), item.name)}</div>
     <div class="tools-entry-copy">
@@ -196,6 +237,8 @@ function toolRow(item, index, count, scope) {
       <div class="tools-entry-details">
         <code>${h(item.key)}</code><span>${roles}</span>
         <span>${adSummary}</span>
+        ${practice ? `<span>免费试玩 ${practice.regularBeforeBonus} 关</span>
+          <span>每次解锁 ${practice.bonusOrdersPerSet} 关</span>` : ''}
         ${item.teacherAdExempt ? '<span>教师端免广告</span>' : ''}
       </div>
     </div>
@@ -409,8 +452,10 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
 
   function showToolProblem(form, problem, focus = false) {
     for (const input of form.querySelectorAll('[aria-invalid]')) input.removeAttribute('aria-invalid');
-    for (const error of form.querySelectorAll('[data-tools-tool-error], [data-tools-ad-error]')) {
-      const matchesField = Boolean(problem) && error.hasAttribute('data-tools-ad-error') === (problem.field === 'adProbability');
+    const errorAttribute = problem?.field === 'adProbability' ? 'data-tools-ad-error'
+      : RMB_PRACTICE_RULES.some(rule => rule.name === problem?.field) ? 'data-tools-practice-error' : 'data-tools-tool-error';
+    for (const error of form.querySelectorAll('[data-tools-tool-error], [data-tools-ad-error], [data-tools-practice-error]')) {
+      const matchesField = Boolean(problem) && error.hasAttribute(errorAttribute);
       error.hidden = !matchesField;
       error.textContent = matchesField ? problem.message : '';
     }
@@ -475,6 +520,7 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
         <p class="form-error tools-tool-error" id="tools-tool-problem" data-tools-tool-error hidden></p>
         ${toolIconField()}
         ${visibility(item, true)}
+        ${toolPracticeControls(item)}
         ${toolAdControls(item)}
       </div>
       <footer class="editor-foot editor-actions">
@@ -529,7 +575,11 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
     }
     Object.assign(item, { icon: editor.icon, iconId: editor.iconId });
     if (index < 0) category.tools.push({ ...NEW_TOOL, ...item });
-    else Object.assign(category.tools[index], item);
+    else {
+      const existing = category.tools[index];
+      if (existing.key === rmbPracticeToolKey && item.key !== rmbPracticeToolKey) delete existing.rmbPractice;
+      Object.assign(existing, item);
+    }
     dialog.close();
     clearIconEditor();
     const row = index < 0 ? category.tools.length - 1 : index;
@@ -543,7 +593,10 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
       revision: result.settings.revision,
       categories: result.settings.categories.map(category => ({
         ...category,
-        tools: category.tools.map(tool => ({ ...TOOL_DEFAULTS, ...tool, name: tool.name ?? (current.toolNames.get(tool.key) || tool.key) })),
+        tools: category.tools.map(tool => ({
+          ...TOOL_DEFAULTS, ...tool, name: tool.name ?? (current.toolNames.get(tool.key) || tool.key),
+          ...(tool.key === rmbPracticeToolKey ? { rmbPractice: rmbPracticeSettings(tool.rmbPractice) } : {}),
+        })),
       })),
     };
     current.draft = structuredClone(current.saved);
@@ -681,7 +734,7 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
     }
     if (!catalog?.draft || catalog.saving) return;
     if (input.form?.id === 'tools-tool-form') {
-      if (input.name === 'key') syncToolAdControls(input.form);
+      if (input.name === 'key') syncToolEditorFields(input.form);
       if (input.name === 'key' || input.hasAttribute('aria-invalid')) showToolProblem(input.form, null);
       return;
     }
