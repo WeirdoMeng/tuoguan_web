@@ -1,4 +1,4 @@
-import afterSchoolArtwork from './after-school.webp';
+import afterSchoolArtwork from './login-after-school.webp';
 import { ADMIN_MENUS, INSTITUTION_ADMIN_MENUS, adminMenuKeys, canAccessAdminMenu } from './admin-menus.js';
 
 const escaped = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -33,25 +33,28 @@ export function waitingView() {
 
 export function loginView(message = '', notice = '') {
   return `<main class="login">
-    <section class="login-brand" aria-label="托管管理后台">
+    <div class="login-shell">
       <div class="login-wordmark">${mark()}<strong>托管管理后台</strong></div>
-      <div class="login-headline">
-        <h1>机构管理</h1>
-        <p>管理机构、老师和学生资料。</p>
+      <div class="login-layout">
+        <section class="login-brand" aria-labelledby="login-scene-title">
+          <img class="login-illustration" src="${afterSchoolArtwork}" alt="放学后，背着书包的小朋友走向托管小屋，窗边摆着作业本。" fetchpriority="high">
+          <div class="login-headline">
+            <h1 id="login-scene-title">放学后的托管</h1>
+            <p>管理机构、老师和学生资料。</p>
+          </div>
+        </section>
+        <section class="login-content" aria-labelledby="login-title">
+          <form id="login-form" class="login-form" method="post">
+            <h2 id="login-title">管理员登录</h2>
+            ${notice ? `<p class="login-notice" role="status">${h(notice)}</p>` : ''}
+            <label class="field"><span>管理员账号</span><input name="username" autocomplete="username" required></label>
+            ${passwordField('password', '密码', { id: 'login-password', current: true, markRequired: false })}
+            <p class="form-error" role="alert"${message ? '' : ' hidden'}>${h(message)}</p>
+            <button type="submit" class="button button-primary login-submit">登录</button>
+          </form>
+        </section>
       </div>
-      <div class="login-orbit" aria-hidden="true"></div>
-      <img class="login-illustration" alt="" src="${afterSchoolArtwork}" width="520" height="509">
-    </section>
-    <section class="login-content" aria-labelledby="login-title">
-      <form id="login-form" class="login-form" method="post">
-        <h2 id="login-title">管理员登录</h2>
-        ${notice ? `<p class="login-notice" role="status">${h(notice)}</p>` : ''}
-        <label class="field"><span>管理员账号</span><input name="username" autocomplete="username" required></label>
-        ${passwordField('password', '密码', { id: 'login-password', current: true, markRequired: false })}
-        <p class="form-error" role="alert"${message ? '' : ' hidden'}>${h(message)}</p>
-        <button type="submit" class="button button-primary login-submit">登录 <span class="button-arrow" aria-hidden="true">→</span></button>
-      </form>
-    </section>
+    </div>
   </main>`;
 }
 

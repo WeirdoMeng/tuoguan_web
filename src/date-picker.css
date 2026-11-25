@@ -24,7 +24,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--line);
-  border-radius: 21px;
+  border-radius: 16px;
   background: var(--paper);
   box-shadow: 0 15px 54px #163c2840, 0 3px 9px #163c281c;
   color: var(--ink);
@@ -40,7 +40,7 @@
   gap: 10px;
   padding: 7px 12px 7px 17px;
   border-bottom: 1px solid var(--line);
-  background: linear-gradient(110deg, #e6efdf, #faf6e9);
+  background: linear-gradient(112deg, var(--paper), #f4ead4);
   color: var(--forest);
 }
 
@@ -66,7 +66,7 @@
 }
 
 .date-picker-close, .date-picker-arrow { width: 44px; padding: 0; }
-.date-picker-close { flex: 0 0 44px; border-radius: 50%; font-size: 24px; line-height: 1; }
+.date-picker-close { flex: 0 0 44px; border-radius: 10px; font-size: 24px; line-height: 1; }
 .date-picker-arrow::before {
   width: 7px;
   height: 7px;
@@ -95,7 +95,7 @@
   min-height: 44px;
   border: 1px solid var(--line);
   border-radius: 11px;
-  background: #eff4ea;
+  background: #f6f4ea;
   color: var(--forest);
   font-size: 15px;
   font-weight: 690;
