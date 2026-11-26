@@ -163,6 +163,20 @@
 .tools-banner-option:hover, .tools-banner-option:focus-within { background: var(--tint); }
 .tools-banner-option .tools-switch-track { justify-self: end; }
 
+#third-party-slot { max-width: 1000px; }
+.third-party-services { display: grid; gap: 14px; }
+.third-party-service { min-width: 0; padding: clamp(14px, 2.3vw, 22px); }
+.third-party-service-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; }
+.third-party-service-heading h2 { color: var(--forest); font-size: 18px; font-weight: 710; }
+.third-party-service-help, .tools-photo-solving-fields small { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.third-party-service-help { margin-top: 4px; }
+.third-party-error { margin-top: 12px; }
+.tools-photo-solving-enable { margin-top: 12px; padding: 9px 10px; border-radius: 10px; background: var(--tint); }
+.tools-photo-solving-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 12px; margin-top: 10px; }
+.tools-photo-solving-secret { grid-column: 1 / -1; }
+.tools-photo-solving-fields input[aria-invalid="true"] { border-color: var(--error); }
+.tools-photo-solving-actions { justify-content: flex-end; margin-top: 12px; }
+
 .tools-config {
   display: grid;
   grid-template-columns: minmax(192px, 232px) minmax(0, 1fr);
@@ -264,8 +278,10 @@
 }
 .tools-tool-dialog::backdrop { background: #172e276e; }
 .tools-tool-dialog .editor-form { max-height: calc(100dvh - 26px); }
-.tools-tool-body {
+.tools-tool-body,
+#tools-tool-form {
   display: grid;
+  align-content: start;
   gap: 12px;
 }
 .tools-icon-field { display: grid; gap: 7px; min-width: 0; }
@@ -346,6 +362,8 @@
 }
 .tools-story-ad-help { grid-column: 1 / -1; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .tools-ad-probability { gap: 4px; }
+.tools-usage-ad-rules { grid-column: 1 / -1; display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+#tools-usage-ad-help { color: var(--muted); font-size: 12px; line-height: 1.5; }
 .tools-percent-input { position: relative; }
 .tools-percent-input input { min-height: 44px; padding-inline: 9px 25px; font-size: 14px; }
 .tools-percent-input > span {
@@ -413,5 +431,6 @@
   .tools-icon-field .tools-icon-preview { width: 52px; }
   .tools-tool-dialog .editor-head, .tools-tool-body, .tools-tool-dialog .editor-foot { padding-inline: 14px; }
   .tools-tool-fields { grid-template-columns: minmax(0, 1fr); }
+  .tools-photo-solving-fields { grid-template-columns: minmax(0, 1fr); }
   .tools-ad-settings, .tools-practice-settings { padding-inline: 9px; gap: 6px 9px; }
 }

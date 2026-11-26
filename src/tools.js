@@ -1,5 +1,6 @@
 import './tools.css';
 import { request } from './api.js';
+import { photoSolvingArtwork, photoSolvingToolKey } from './photo-solving-settings.js';
 import { createStoryWorkspace, idiomStoryToolKey, storyToolKey } from './stories.js';
 import { escapeHtml as h } from './views.js';
 
@@ -24,10 +25,20 @@ const MAX_ICON_SIZE = 512 * 1024;
 const TOOL_DEFAULTS = { icon: '', iconId: '', adEnabled: false, adProbability: 0, teacherAdExempt: false };
 const NEW_TOOL = { ...TOOL_DEFAULTS, name: '', key: '', parentVisible: true, teacherVisible: true };
 const rmbPracticeToolKey = 'rmb-practice';
+const handwritingEraseToolKey = 'handwriting-erase';
+const handwritingEraseToolName = '试卷手写擦除';
 const RMB_PRACTICE_RULES = [
   { name: 'regularBeforeBonus', label: '免费试玩关卡数', min: 0, max: 100, fallback: 3 },
   { name: 'bonusOrdersPerSet', label: '每次解锁关卡数', min: 1, max: 50, fallback: 5 },
 ];
+const USAGE_AD_RULES = [
+  { name: 'freeUses', label: '每位用户初始免费次数', min: 0, max: 100, fallback: 3 },
+  { name: 'rewardUses', label: '完整看一个视频解锁次数', min: 1, max: 50, fallback: 5 },
+];
+const USAGE_AD_FIELDS = new Map([
+  [photoSolvingToolKey, 'photoSolvingAd'],
+  [handwritingEraseToolKey, 'handwritingEraseAd'],
+]);
 
 function control(text, action, { key = '', disabled = false, style = 'button button-outline', label = '' } = {}) {
   return `<button type="button" class="${style}" data-tools-action="${action}"${key ? ` data-key="${h(key)}"` : ''}${label ? ` aria-label="${h(label)}"` : ''}${disabled ? ' disabled' : ''}>${text}</button>`;
@@ -55,19 +66,22 @@ function bannerSettings(banners) {
   </section>`;
 }
 
-function toolFields(item) {
+function toolFields(item, toolNames) {
   return `<label class="field"><span>工具名称</span>
       <input type="text" name="name" aria-required="true" aria-describedby="tools-tool-problem" maxlength="${NAME_LENGTH}"
         value="${h(item.name)}" placeholder="例如 专注计时">
     </label>
     <label class="field"><span>工具标识</span>
       <input type="text" name="key" aria-required="true" aria-describedby="tools-key-help tools-tool-problem"
-        maxlength="${TOOL_KEY_LENGTH}" value="${h(item.key)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例如 focus-timer">
-    </label>`;
+        maxlength="${TOOL_KEY_LENGTH}" value="${h(item.key)}" list="tools-known-keys" autocomplete="off"
+        autocapitalize="off" spellcheck="false" placeholder="例如 focus-timer">
+    </label>
+    <datalist id="tools-known-keys">${[...toolNames].map(([key, name]) => `<option value="${h(key)}" label="${h(name)}"></option>`).join('')}</datalist>`;
 }
 
-function iconUrl(path, id) {
-  return id ? `/admin-api${path}/icons/${encodeURIComponent(id)}` : '';
+function iconUrl(path, id, key) {
+  if (id) return `/admin-api${path}/icons/${encodeURIComponent(id)}`;
+  return key === photoSolvingToolKey ? photoSolvingArtwork : '';
 }
 
 function iconArtwork(url, name) {
@@ -96,6 +110,7 @@ function toolIconField() {
 function toolAdControls(item) {
   const hideToolAd = item.key === storyToolKey ? ' hidden' : '';
   const showStoryHelp = item.key === storyToolKey || item.key === idiomStoryToolKey;
+  const usageField = USAGE_AD_FIELDS.get(item.key);
   return `<div class="tools-ad-settings" role="group" aria-label="激励视频设置">
     <p class="tools-story-ad-help" data-tools-story-ad-help${showStoryHelp ? '' : ' hidden'}>播放广告的开关和概率在故事管理里按篇设置。</p>
     <div class="tools-ad-toggle" data-tools-entrance-ad${hideToolAd}>
@@ -117,6 +132,10 @@ function toolAdControls(item) {
         <span aria-hidden="true">%</span>
       </span>
     </label>
+    <div class="tools-usage-ad-rules" data-tools-usage-ad-rules="${usageField || ''}"${usageField ? '' : ' hidden'}>
+      <div class="tools-tool-fields">${countInputs(item[usageField], USAGE_AD_RULES, 'tools-usage-ad-help tools-ad-problem')}</div>
+      <p id="tools-usage-ad-help">解锁次数包含本次。未命中广告仅放行本次。机构广告总开关、工具激励视频开关和教师免广告设置仍然生效。</p>
+    </div>
     <p class="form-error tools-tool-error" id="tools-ad-problem" data-tools-ad-error hidden></p>
     <div class="tools-ad-toggle tools-ad-exemption">
       <div>
@@ -134,11 +153,15 @@ function toolAdControls(item) {
 
 function toolAdLabel(key) {
   if (key === rmbPracticeToolKey) return '解锁关卡激励视频';
+  if (key === photoSolvingToolKey) return '提交解题激励视频';
+  if (key === handwritingEraseToolKey) return '提交擦除激励视频';
   return key === idiomStoryToolKey ? '复制原文激励视频' : '激励视频';
 }
 
 function toolAdHelp(key) {
   if (key === rmbPracticeToolKey) return '免费试玩结束后，开启下一批关卡时按配置概率提示观看。完整观看后解锁设定的关卡数。';
+  if (key === photoSolvingToolKey) return '用完免费和已解锁的次数后，提交解题时按配置的概率展示。0% 不展示。';
+  if (key === handwritingEraseToolKey) return '用完免费和已解锁的次数后，提交试卷擦除时按配置的概率展示。0% 不展示。';
   return key === idiomStoryToolKey ? '小程序点击复制原文时按此概率展示，0% 不展示。'
     : '开启后，在导出 PDF 等工具内操作时按配置的概率展示。0% 不展示。';
 }
@@ -150,25 +173,29 @@ function teacherAdHelp(key) {
   return '开启后教师使用工具时免看激励视频，家长仍按概率触发。';
 }
 
-function isPracticeCount(value, { min, max }) {
+function isToolCount(value, { min, max }) {
   return Number.isInteger(value) && value >= min && value <= max;
 }
 
-function rmbPracticeSettings(settings) {
-  return Object.fromEntries(RMB_PRACTICE_RULES.map(rule => {
+function toolCounts(settings, rules) {
+  return Object.fromEntries(rules.map(rule => {
     const count = settings?.[rule.name];
-    return [rule.name, isPracticeCount(count, rule) ? count : rule.fallback];
+    return [rule.name, isToolCount(count, rule) ? count : rule.fallback];
   }));
 }
 
+function countInputs(values, rules, describedBy) {
+  const settings = toolCounts(values, rules);
+  return rules.map(rule => `<label class="field"><span>${rule.label}</span>
+      <input type="number" name="${rule.name}" inputmode="numeric" min="${rule.min}" max="${rule.max}" step="1" required
+        aria-describedby="${describedBy}" value="${settings[rule.name]}">
+    </label>`).join('');
+}
+
 function toolPracticeControls(item) {
-  const settings = rmbPracticeSettings(item.rmbPractice);
   return `<section class="tools-practice-settings" data-tools-rmb-practice aria-labelledby="tools-practice-title"${item.key === rmbPracticeToolKey ? '' : ' hidden'}>
     <strong id="tools-practice-title">闯关规则</strong>
-    <div class="tools-tool-fields">${RMB_PRACTICE_RULES.map(rule => `<label class="field"><span>${rule.label}</span>
-      <input type="number" name="${rule.name}" inputmode="numeric" min="${rule.min}" max="${rule.max}" step="1" required
-        aria-describedby="tools-practice-help tools-practice-problem" value="${settings[rule.name]}">
-    </label>`).join('')}</div>
+    <div class="tools-tool-fields">${countInputs(item.rmbPractice, RMB_PRACTICE_RULES, 'tools-practice-help tools-practice-problem')}</div>
     <p id="tools-practice-help">免费试玩关卡数填 0 时，从第一关开始按广告配置解锁。退出后可继续已解锁的关卡。</p>
     <p class="form-error tools-tool-error" id="tools-practice-problem" data-tools-practice-error hidden></p>
   </section>`;
@@ -176,7 +203,16 @@ function toolPracticeControls(item) {
 
 function syncToolEditorFields(form) {
   const key = form.elements.namedItem('key').value.trim();
+  const name = form.elements.namedItem('name');
+  if (key === handwritingEraseToolKey && !name.value.trim()) name.value = handwritingEraseToolName;
   form.querySelector('[data-tools-rmb-practice]').hidden = key !== rmbPracticeToolKey;
+  const usageField = USAGE_AD_FIELDS.get(key);
+  const usageRules = form.querySelector('[data-tools-usage-ad-rules]');
+  usageRules.hidden = !usageField;
+  if (usageField && usageRules.dataset.toolsUsageAdRules !== usageField) {
+    for (const rule of USAGE_AD_RULES) form.elements.namedItem(rule.name).value = rule.fallback;
+    usageRules.dataset.toolsUsageAdRules = usageField;
+  }
   for (const section of form.querySelectorAll('[data-tools-entrance-ad]')) section.hidden = key === storyToolKey;
   form.querySelector('[data-tools-story-ad-help]').hidden = key !== storyToolKey && key !== idiomStoryToolKey;
   form.querySelector('#tools-ad-label').textContent = toolAdLabel(key);
@@ -189,6 +225,8 @@ function syncToolEditorFields(form) {
 function readToolForm(form) {
   const fields = form.elements;
   const key = fields.namedItem('key').value.trim();
+  const usageField = USAGE_AD_FIELDS.get(key);
+  const readCounts = rules => Object.fromEntries(rules.map(({ name }) => [name, fields.namedItem(name).valueAsNumber]));
   return {
     name: fields.namedItem('name').value.trim(),
     key,
@@ -197,8 +235,8 @@ function readToolForm(form) {
     adEnabled: fields.namedItem('adEnabled').checked,
     adProbability: fields.namedItem('adProbability').valueAsNumber,
     teacherAdExempt: fields.namedItem('teacherAdExempt').checked,
-    ...(key === rmbPracticeToolKey ? { rmbPractice: Object.fromEntries(RMB_PRACTICE_RULES.map(({ name }) =>
-      [name, fields.namedItem(name).valueAsNumber])) } : {}),
+    ...(key === rmbPracticeToolKey ? { rmbPractice: readCounts(RMB_PRACTICE_RULES) } : {}),
+    ...(usageField ? { [usageField]: readCounts(USAGE_AD_RULES) } : {}),
   };
 }
 
@@ -213,10 +251,11 @@ function toolProblem(tool, tools, ownIndex = -1) {
   if (!Number.isInteger(tool.adProbability) || tool.adProbability < 0 || tool.adProbability > 100) {
     return { field: 'adProbability', message: '触发概率须为 0 至 100 的整数。' };
   }
-  if (key === rmbPracticeToolKey) {
-    const rule = RMB_PRACTICE_RULES.find(rule => !isPracticeCount(tool.rmbPractice?.[rule.name], rule));
-    if (rule) return { field: rule.name, message: `${rule.label}须为 ${rule.min} 至 ${rule.max} 的整数。` };
-  }
+  const usageField = USAGE_AD_FIELDS.get(key);
+  const rules = key === rmbPracticeToolKey ? RMB_PRACTICE_RULES : usageField ? USAGE_AD_RULES : [];
+  const counts = key === rmbPracticeToolKey ? tool.rmbPractice : tool[usageField];
+  const rule = rules.find(rule => !isToolCount(counts?.[rule.name], rule));
+  if (rule) return { field: rule.name, message: `${rule.label}须为 ${rule.min} 至 ${rule.max} 的整数。` };
   return null;
 }
 
@@ -227,8 +266,9 @@ function toolRow(item, index, count, scope) {
   const adSummary = item.key === storyToolKey ? '激励视频按故事配置'
     : `${toolAdLabel(item.key)} ${item.adEnabled ? item.adProbability + '%' : '关闭'}`;
   const practice = item.key === rmbPracticeToolKey ? item.rmbPractice : null;
+  const usageAd = item[USAGE_AD_FIELDS.get(item.key)];
   return `<li class="tools-entry" data-tools-row="${index}">
-    <div class="tools-icon-preview tools-icon-list-preview" aria-hidden="true">${iconArtwork(iconUrl(scope.path, item.iconId), item.name)}</div>
+    <div class="tools-icon-preview tools-icon-list-preview" aria-hidden="true">${iconArtwork(iconUrl(scope.path, item.iconId, item.key), item.name)}</div>
     <div class="tools-entry-copy">
       <div class="tools-entry-title">
         <strong>${h(item.name)}</strong>
@@ -239,6 +279,7 @@ function toolRow(item, index, count, scope) {
         <span>${adSummary}</span>
         ${practice ? `<span>免费试玩 ${practice.regularBeforeBonus} 关</span>
           <span>每次解锁 ${practice.bonusOrdersPerSet} 关</span>` : ''}
+        ${usageAd ? `<span>初始免费 ${usageAd.freeUses} 次</span><span>每次解锁 ${usageAd.rewardUses} 次</span>` : ''}
         ${item.teacherAdExempt ? '<span>教师端免广告</span>' : ''}
       </div>
     </div>
@@ -452,7 +493,8 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
 
   function showToolProblem(form, problem, focus = false) {
     for (const input of form.querySelectorAll('[aria-invalid]')) input.removeAttribute('aria-invalid');
-    const errorAttribute = problem?.field === 'adProbability' ? 'data-tools-ad-error'
+    const isAdField = problem?.field === 'adProbability' || USAGE_AD_RULES.some(rule => rule.name === problem?.field);
+    const errorAttribute = isAdField ? 'data-tools-ad-error'
       : RMB_PRACTICE_RULES.some(rule => rule.name === problem?.field) ? 'data-tools-practice-error' : 'data-tools-tool-error';
     for (const error of form.querySelectorAll('[data-tools-tool-error], [data-tools-ad-error], [data-tools-practice-error]')) {
       const matchesField = Boolean(problem) && error.hasAttribute(errorAttribute);
@@ -480,13 +522,13 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
     const { form, file, icon, iconId, path, previewUrl, uploading } = editor;
     const hasIcon = Boolean(file || iconId || icon);
     const preview = form.querySelector('[data-tools-icon-preview]');
-    preview.innerHTML = iconArtwork(previewUrl || iconUrl(path, iconId), form.elements.namedItem('name').value);
+    const key = form.elements.namedItem('key').value.trim();
+    preview.innerHTML = iconArtwork(previewUrl || iconUrl(path, iconId, key), form.elements.namedItem('name').value);
     form.querySelector('[data-tools-action="choose-icon"]').textContent = hasIcon ? '更换图片' : '上传图片';
     form.querySelector('[data-tools-action="clear-icon"]').hidden = !hasIcon;
     form.querySelector('[data-tools-icon-label]').textContent = uploading ? '正在上传图标…'
       : file ? file.name : iconId ? '已上传图标' : icon ? '原有图标' : '默认图标';
-    for (const control of form.querySelectorAll('.editor-body input, .editor-body button')) control.disabled = uploading;
-    form.querySelector('button[type="submit"]').disabled = uploading;
+    for (const control of form.elements) control.disabled = uploading;
   }
 
   function chooseIconFile(editor, file) {
@@ -508,27 +550,29 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
     if (!item) return;
     clearIconEditor();
     const dialog = root.querySelector('.tools-tool-dialog');
-    dialog.innerHTML = `<form id="tools-tool-form" class="editor-form" data-tool-index="${index}" novalidate>
+    dialog.innerHTML = `<div class="editor-form">
       <header class="editor-head">
         <div><h2 id="tools-tool-title">${index < 0 ? '新增工具' : '编辑工具'}</h2>
           <p>${h(category.name.trim() || '未命名分类')}</p></div>
         ${control('×', 'close-tool-editor', { label: '关闭', style: 'editor-close' })}
       </header>
       <div class="editor-body tools-tool-body">
-        <div class="tools-tool-fields">${toolFields(item)}</div>
-        <p class="tools-key-help" id="tools-key-help">小程序按工具标识匹配功能。可填写英文字母、数字、下划线或连字符。</p>
-        <p class="form-error tools-tool-error" id="tools-tool-problem" data-tools-tool-error hidden></p>
-        ${toolIconField()}
-        ${visibility(item, true)}
-        ${toolPracticeControls(item)}
-        ${toolAdControls(item)}
+        <form id="tools-tool-form" data-tool-index="${index}" novalidate>
+          <div class="tools-tool-fields">${toolFields(item, current.toolNames)}</div>
+          <p class="tools-key-help" id="tools-key-help">小程序按工具标识匹配功能。可填写英文字母、数字、下划线或连字符。</p>
+          <p class="form-error tools-tool-error" id="tools-tool-problem" data-tools-tool-error hidden></p>
+          ${toolIconField()}
+          ${visibility(item, true)}
+          ${toolPracticeControls(item)}
+          ${toolAdControls(item)}
+        </form>
       </div>
       <footer class="editor-foot editor-actions">
         ${control('取消', 'close-tool-editor')}
-        <button type="submit" class="button button-primary">确定</button>
+        <button type="submit" class="button button-primary" form="tools-tool-form">确定</button>
       </footer>
-    </form>`;
-    const form = dialog.querySelector('form');
+    </div>`;
+    const form = dialog.querySelector('#tools-tool-form');
     iconEditor = { form, path: current.path, iconId: item.iconId, icon: item.icon, file: null, previewUrl: '', uploading: false };
     renderIconEditor(iconEditor);
     dialog.addEventListener('close', () => {
@@ -578,6 +622,8 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
     else {
       const existing = category.tools[index];
       if (existing.key === rmbPracticeToolKey && item.key !== rmbPracticeToolKey) delete existing.rmbPractice;
+      const previousUsageField = USAGE_AD_FIELDS.get(existing.key);
+      if (previousUsageField && existing.key !== item.key) delete existing[previousUsageField];
       Object.assign(existing, item);
     }
     dialog.close();
@@ -593,10 +639,15 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
       revision: result.settings.revision,
       categories: result.settings.categories.map(category => ({
         ...category,
-        tools: category.tools.map(tool => ({
-          ...TOOL_DEFAULTS, ...tool, name: tool.name ?? (current.toolNames.get(tool.key) || tool.key),
-          ...(tool.key === rmbPracticeToolKey ? { rmbPractice: rmbPracticeSettings(tool.rmbPractice) } : {}),
-        })),
+        tools: category.tools.map(tool => {
+          const usageField = USAGE_AD_FIELDS.get(tool.key);
+          const defaultName = tool.key === handwritingEraseToolKey ? handwritingEraseToolName : tool.key;
+          return {
+            ...TOOL_DEFAULTS, ...tool, name: tool.name ?? (current.toolNames.get(tool.key) || defaultName),
+            ...(tool.key === rmbPracticeToolKey ? { rmbPractice: toolCounts(tool.rmbPractice, RMB_PRACTICE_RULES) } : {}),
+            ...(usageField ? { [usageField]: toolCounts(tool[usageField], USAGE_AD_RULES) } : {}),
+          };
+        }),
       })),
     };
     current.draft = structuredClone(current.saved);
@@ -734,7 +785,10 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
     }
     if (!catalog?.draft || catalog.saving) return;
     if (input.form?.id === 'tools-tool-form') {
-      if (input.name === 'key') syncToolEditorFields(input.form);
+      if (input.name === 'key') {
+        syncToolEditorFields(input.form);
+        if (iconEditor?.form === input.form) renderIconEditor(iconEditor);
+      }
       if (input.name === 'key' || input.hasAttribute('aria-invalid')) showToolProblem(input.form, null);
       return;
     }

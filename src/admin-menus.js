@@ -3,6 +3,7 @@ export const ADMIN_MENUS = [
   { key: 'finance', label: '财务管理' },
   { key: 'meals', label: '餐食管理' },
   { key: 'tools', label: '实用工具', platformOnly: true },
+  { key: 'third-party', label: '三方信息管理', platformOnly: true },
 ];
 
 export const INSTITUTION_ADMIN_MENUS = ADMIN_MENUS.filter(({ platformOnly }) => !platformOnly);

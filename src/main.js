@@ -7,6 +7,7 @@ import { createHomeworkDrawer } from './homework.js';
 import { createMealExpenseWorkspace } from './meal-expenses.js';
 import { createMealsWorkspace } from './meals.js';
 import { createToolsWorkspace } from './tools.js';
+import { createThirdPartyWorkspace } from './photo-solving-settings.js';
 import { createRegistrationCodeFile } from './registration-code-export.js';
 import { accountOrganizationChoices, assignmentButtonLabel, canSetTeacherPermissions, codesView, editorOptionPages, editorView, enrollmentCodeCard, enrollmentCodeLabels, entityNames, loginView, recordsList, waitingView, workspaceView } from './views.js';
 
@@ -21,10 +22,13 @@ const mealsRoot = document.createElement('div');
 const meals = createMealsWorkspace({ root: mealsRoot, handleUnauthorized, showToast, createExpenseWorkspace: createMealExpenseWorkspace });
 const toolsRoot = document.createElement('div');
 const tools = createToolsWorkspace({ root: toolsRoot, handleUnauthorized, showToast });
+const thirdPartyRoot = document.createElement('div');
+const thirdParty = createThirdPartyWorkspace({ root: thirdPartyRoot, handleUnauthorized, showToast });
 const menuWorkspaces = {
   finance: { controller: finance, root: financeRoot },
   meals: { controller: meals, root: mealsRoot },
   tools: { controller: tools, root: toolsRoot },
+  'third-party': { controller: thirdParty, root: thirdPartyRoot },
 };
 const forbiddenMenus = { MENU_FORBIDDEN: 'personnel', FINANCE_FORBIDDEN: 'finance', MEALS_FORBIDDEN: 'meals', TOOLS_FORBIDDEN: 'tools' };
 const ORGANIZATIONS_PAGE_SIZE = 10;
@@ -294,8 +298,9 @@ async function loadOrganizations(preferredId = state.organizationId || remembere
 
 async function loadOrganization(id = state.organizationId, organization = state.organizations.find(item => item.id === id), section = organizationSection()) {
   const hasPersonnel = section === 'organizations' && canAccessAdminMenu(state.session, 'personnel');
-  const hasPlatformCatalog = section === 'tools' && canAccessAdminMenu(state.session, 'tools');
-  hideMenuWorkspaces(state.organizationId === id || hasPlatformCatalog ? section : undefined);
+  const hasPlatformWorkspace = ADMIN_MENUS.some(({ key, platformOnly }) => key === section && platformOnly
+    && canAccessAdminMenu(state.session, key));
+  hideMenuWorkspaces(state.organizationId === id || hasPlatformWorkspace ? section : undefined);
   const sequence = ++organizationVersion;
   recordsVersion++;
   clearTimeout(searchTimer);
@@ -325,7 +330,7 @@ async function loadOrganization(id = state.organizationId, organization = state.
     resetFilters();
   }
   renderWorkspace();
-  if (!id && !hasPlatformCatalog) return;
+  if (!id && !hasPlatformWorkspace) return;
   if (!hasPersonnel) {
     if (id) rememberOrganizationId(id);
     if (Object.hasOwn(menuWorkspaces, section) && canAccessAdminMenu(state.session, section)) {
@@ -987,6 +992,11 @@ document.addEventListener('click', event => {
       break;
     case 'open-tools':
       if (state.section !== 'tools' && canAccessAdminMenu(state.session, 'tools')) void loadOrganization(undefined, undefined, 'tools');
+      break;
+    case 'open-third-party':
+      if (state.section !== 'third-party' && canAccessAdminMenu(state.session, 'third-party')) {
+        void loadOrganization(undefined, undefined, 'third-party');
+      }
       break;
     case 'student-finance-history': {
       const organizationId = state.organizationId;

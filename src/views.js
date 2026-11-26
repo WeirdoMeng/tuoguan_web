@@ -225,7 +225,7 @@ export function workspaceView(state) {
   if (showingAccounts) body = accountsBody(state);
   else if (activeMenu?.key === 'personnel') body = organizationBody(state);
   else if (activeMenu) {
-    if (state.organizationId || activeMenu.key === 'tools') body = `<div id="${activeMenu.key}-slot"></div>`;
+    if (state.organizationId || activeMenu.platformOnly) body = `<div id="${activeMenu.key}-slot"></div>`;
     else if (state.loadingOrganizations) body = note('正在读取机构');
     else if (state.organizationsError) body = note('加载机构失败', state.organizationsError, action('重试', 'reload-organizations'));
     else body = note('暂无已授权机构', '获得机构授权后即可进入管理。');
@@ -236,7 +236,8 @@ export function workspaceView(state) {
       <header class="breadcrumb" aria-label="当前位置">
         <span>${sectionName}</span>
         ${showingAccounts ? '<span class="breadcrumb-chevron" aria-hidden="true">›</span><strong>后台账号</strong>'
-          : organization ? `<span class="breadcrumb-chevron" aria-hidden="true">›</span><strong>${h(organization.name)}</strong>` : ''}
+          : organization && activeMenu?.key !== 'third-party'
+            ? `<span class="breadcrumb-chevron" aria-hidden="true">›</span><strong>${h(organization.name)}</strong>` : ''}
       </header>
       ${body}
     </main>
