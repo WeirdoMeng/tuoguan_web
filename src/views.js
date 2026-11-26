@@ -65,7 +65,7 @@ function note(title, description = '', button = '') {
   </div>`;
 }
 
-function pagination(result, label, target, compact = false) {
+export function pagination(result, label, target, compact = false) {
   if (!result?.total) return '';
   const { page, pageSize, total, hasMore } = result;
   const pageCount = Math.ceil(total / pageSize);
@@ -236,7 +236,7 @@ export function workspaceView(state) {
       <header class="breadcrumb" aria-label="当前位置">
         <span>${sectionName}</span>
         ${showingAccounts ? '<span class="breadcrumb-chevron" aria-hidden="true">›</span><strong>后台账号</strong>'
-          : organization && activeMenu?.key !== 'third-party'
+          : organization && !['third-party', 'membership-orders'].includes(activeMenu?.key)
             ? `<span class="breadcrumb-chevron" aria-hidden="true">›</span><strong>${h(organization.name)}</strong>` : ''}
       </header>
       ${body}

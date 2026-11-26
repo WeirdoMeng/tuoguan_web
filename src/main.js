@@ -6,6 +6,7 @@ import { createFinanceWorkspace } from './finance.js';
 import { createHomeworkDrawer } from './homework.js';
 import { createMealExpenseWorkspace } from './meal-expenses.js';
 import { createMealsWorkspace } from './meals.js';
+import { createMembershipOrdersWorkspace } from './membership-orders.js';
 import { createToolsWorkspace } from './tools.js';
 import { createThirdPartyWorkspace } from './photo-solving-settings.js';
 import { createRegistrationCodeFile } from './registration-code-export.js';
@@ -22,12 +23,15 @@ const mealsRoot = document.createElement('div');
 const meals = createMealsWorkspace({ root: mealsRoot, handleUnauthorized, showToast, createExpenseWorkspace: createMealExpenseWorkspace });
 const toolsRoot = document.createElement('div');
 const tools = createToolsWorkspace({ root: toolsRoot, handleUnauthorized, showToast });
+const membershipOrdersRoot = document.createElement('div');
+const membershipOrders = createMembershipOrdersWorkspace({ root: membershipOrdersRoot, handleUnauthorized, showToast });
 const thirdPartyRoot = document.createElement('div');
 const thirdParty = createThirdPartyWorkspace({ root: thirdPartyRoot, handleUnauthorized, showToast });
 const menuWorkspaces = {
   finance: { controller: finance, root: financeRoot },
   meals: { controller: meals, root: mealsRoot },
   tools: { controller: tools, root: toolsRoot },
+  'membership-orders': { controller: membershipOrders, root: membershipOrdersRoot },
   'third-party': { controller: thirdParty, root: thirdPartyRoot },
 };
 const forbiddenMenus = { MENU_FORBIDDEN: 'personnel', FINANCE_FORBIDDEN: 'finance', MEALS_FORBIDDEN: 'meals', TOOLS_FORBIDDEN: 'tools' };
@@ -992,6 +996,11 @@ document.addEventListener('click', event => {
       break;
     case 'open-tools':
       if (state.section !== 'tools' && canAccessAdminMenu(state.session, 'tools')) void loadOrganization(undefined, undefined, 'tools');
+      break;
+    case 'open-membership-orders':
+      if (state.section !== 'membership-orders' && canAccessAdminMenu(state.session, 'membership-orders')) {
+        void loadOrganization(undefined, undefined, 'membership-orders');
+      }
       break;
     case 'open-third-party':
       if (state.section !== 'third-party' && canAccessAdminMenu(state.session, 'third-party')) {

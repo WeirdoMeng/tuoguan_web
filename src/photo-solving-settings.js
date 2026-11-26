@@ -1,5 +1,6 @@
 import { request } from './api.js';
 import photoSolvingArtwork from './photo-solving.png';
+import { mountVirtualPaymentSettings } from './virtual-payment-settings.js';
 
 export { photoSolvingArtwork };
 export const photoSolvingToolKey = 'photo-solving';
@@ -25,12 +26,13 @@ export function createThirdPartyWorkspace({ root, handleUnauthorized, showToast 
 
 function mountSettings(section, { handleUnauthorized, showToast }) {
   section.innerHTML = `<header class="organization-heading">
-    <div><h1>三方信息管理</h1><p>管理全部机构共用的第三方服务配置。</p></div>
+    <div><h1>三方信息</h1><p>管理全部机构共用的第三方服务配置。</p></div>
   </header>
+  <section class="records third-party-service third-party-payment" data-virtual-payment aria-labelledby="third-party-virtual-payment"></section>
   <p data-photo-loading role="status">正在读取配置…</p>
   <form class="third-party-form" autocomplete="off" novalidate hidden>
     <fieldset class="tools-fields third-party-services">
-      <section class="records third-party-service" aria-labelledby="third-party-doubao">
+      <section class="records third-party-service third-party-solver" aria-labelledby="third-party-doubao">
         <header class="third-party-service-heading">
           <h2 id="third-party-doubao">豆包解题</h2>
           <p class="tools-tool-status" data-photo-doubao-status role="status"></p>
@@ -101,7 +103,9 @@ function mountSettings(section, { handleUnauthorized, showToast }) {
   </form>
   <p class="form-error third-party-error" data-photo-error role="alert" hidden></p>
   <button type="button" class="button button-outline third-party-error" data-photo-retry hidden>重新加载配置</button>`;
-  const form = section.querySelector('form');
+  const form = section.querySelector('.third-party-form');
+  const disposePayment = mountVirtualPaymentSettings(section.querySelector('[data-virtual-payment]'),
+    { handleUnauthorized, showToast });
   const fields = form.elements;
   const loading = section.querySelector('[data-photo-loading]');
   const retry = section.querySelector('[data-photo-retry]');
@@ -355,5 +359,6 @@ function mountSettings(section, { handleUnauthorized, showToast }) {
     disposed = true;
     saved = null;
     form.reset();
+    disposePayment();
   };
 }
