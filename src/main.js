@@ -10,7 +10,8 @@ import { createMembershipOrdersWorkspace } from './membership-orders.js';
 import { createToolsWorkspace } from './tools.js';
 import { createThirdPartyWorkspace } from './photo-solving-settings.js';
 import { createRegistrationCodeFile } from './registration-code-export.js';
-import { accountOrganizationChoices, assignmentButtonLabel, canSetTeacherPermissions, codesView, editorOptionPages, editorView, enrollmentCodeCard, enrollmentCodeLabels, entityNames, loginView, recordsList, waitingView, workspaceView } from './views.js';
+import { enhanceSearchableSelect } from './searchable-select.js';
+import { accountOrganizationChoices, assignmentButtonLabel, canSetTeacherPermissions, codesView, editorOptionPages, editorView, enrollmentCodeCard, enrollmentCodeLabels, entityNames, loginView, organizationDirectoryItems, recordsList, waitingView, workspaceView } from './views.js';
 
 const app = document.querySelector('#app');
 installDatePicker();
@@ -35,14 +36,12 @@ const menuWorkspaces = {
   'third-party': { controller: thirdParty, root: thirdPartyRoot },
 };
 const forbiddenMenus = { MENU_FORBIDDEN: 'personnel', FINANCE_FORBIDDEN: 'finance', MEALS_FORBIDDEN: 'meals', TOOLS_FORBIDDEN: 'tools' };
-const ORGANIZATIONS_PAGE_SIZE = 10;
 const RECORDS_PAGE_SIZE = 20;
 const OPTIONS_PAGE_SIZE = 20;
 
 const state = {
   session: null,
   organizations: [],
-  organizationsPage: null,
   organizationId: '',
   currentOrganization: null,
   detail: null,
@@ -51,6 +50,7 @@ const state = {
   organizationsError: '',
   organizationError: '',
   directoryOpen: false,
+  directorySearch: '',
   section: 'organizations',
   accounts: [],
   accountsPage: null,
@@ -107,27 +107,50 @@ async function requestPage(path, page, pageSize, filters) {
 function renderWorkspace() {
   const focused = document.activeElement;
   const sidebarFocus = focused?.closest('.sidebar');
+  const directoryScroll = app.querySelector('.organization-nav')?.scrollTop || 0;
   app.innerHTML = workspaceView(state);
+  const directoryList = app.querySelector('.organization-nav');
+  if (state.directoryOpen && directoryList) directoryList.scrollTop = directoryScroll;
   updateStudentSelectionControls();
   for (const [key, { root }] of Object.entries(menuWorkspaces)) {
     const host = app.querySelector('#' + key + '-slot') || document.body;
     if (root.parentNode !== host) host.append(root);
   }
   if (sidebarFocus) {
+    if (state.directoryOpen && focused.id === 'directory-search') {
+      const search = app.querySelector('#directory-search');
+      search?.focus({ preventScroll: true });
+      search?.setSelectionRange(focused.selectionStart, focused.selectionEnd);
+      return;
+    }
     const match = [...app.querySelectorAll('.sidebar button[data-action]:not(:disabled)')].find(button =>
       button.dataset.action === focused.dataset.action && button.dataset.key === focused.dataset.key && !button.closest('[hidden]'));
-    (match || app.querySelector(state.directoryOpen ? '.directory-heading h2' : '.directory-toggle'))?.focus({ preventScroll: true });
+    (match || app.querySelector(state.directoryOpen ? '#directory-search' : '.directory-toggle'))?.focus({ preventScroll: true });
   }
+}
+
+function renderDirectoryItems() {
+  const list = app.querySelector('.organization-nav');
+  if (!list) return;
+  list.innerHTML = organizationDirectoryItems(state);
+  list.scrollTop = 0;
 }
 
 function setDirectoryOpen(open, returnFocus = false) {
   state.directoryOpen = open;
+  if (!open) state.directorySearch = '';
   const toggle = app.querySelector('.directory-toggle');
   const directory = app.querySelector('#directory');
   if (!toggle || !directory) return;
   toggle.setAttribute('aria-expanded', String(open));
   directory.hidden = !open;
-  if (returnFocus) toggle.focus();
+  if (open) {
+    const search = directory.querySelector('#directory-search');
+    search.value = state.directorySearch;
+    renderDirectoryItems();
+    search.focus({ preventScroll: true });
+    directory.querySelector('.organization-option.is-current')?.scrollIntoView({ block: 'nearest' });
+  } else if (returnFocus) toggle.focus();
 }
 
 function renderRecords() {
@@ -184,7 +207,6 @@ function setLogin(message, notice) {
   editor = null;
   state.session = null;
   state.organizations = [];
-  state.organizationsPage = null;
   state.organizationId = '';
   state.currentOrganization = null;
   state.detail = null;
@@ -193,6 +215,7 @@ function setLogin(message, notice) {
   state.loadingOrganizations = false;
   state.loadingOrganization = false;
   state.directoryOpen = false;
+  state.directorySearch = '';
   state.section = 'organizations';
   state.accounts = [];
   state.accountsPage = null;
@@ -276,20 +299,20 @@ function organizationSection() {
   return allowed.includes(state.section) ? state.section : allowed[0] || 'organizations';
 }
 
-async function loadOrganizations(preferredId = state.organizationId || rememberedOrganizationId(), page = state.organizationsPage?.page || 1, browse = false) {
+async function loadOrganizations(preferredId = state.organizationId || rememberedOrganizationId(), browse = false) {
   const session = sessionVersion;
   const sequence = ++directoryVersion;
   state.loadingOrganizations = true;
   state.organizationsError = '';
   renderWorkspace();
   try {
-    const result = await requestPage('/organizations', page, ORGANIZATIONS_PAGE_SIZE, { include: preferredId });
+    const result = await request('/organizations');
     if (session !== sessionVersion || sequence !== directoryVersion) return;
+    if (!Array.isArray(result?.items)) throw new Error('机构列表返回格式异常，请重试。');
     state.organizations = result.items;
-    state.organizationsPage = result;
     state.loadingOrganizations = false;
     if (browse) return renderWorkspace();
-    const next = result.selected || state.organizations.find(item => item.id === preferredId) || state.organizations[0];
+    const next = state.organizations.find(item => item.id === preferredId) || state.organizations[0];
     if (!next) rememberOrganizationId('');
     await loadOrganization(next?.id || '', next);
   } catch (error) {
@@ -319,6 +342,7 @@ async function loadOrganization(id = state.organizationId, organization = state.
   state.recordsError = '';
   state.recordsLoading = Boolean(id && hasPersonnel);
   state.directoryOpen = false;
+  state.directorySearch = '';
   state.loadingOrganization = Boolean(id && hasPersonnel);
   state.codes = [];
   state.codesLoaded = false;
@@ -338,7 +362,8 @@ async function loadOrganization(id = state.organizationId, organization = state.
   if (!hasPersonnel) {
     if (id) rememberOrganizationId(id);
     if (Object.hasOwn(menuWorkspaces, section) && canAccessAdminMenu(state.session, section)) {
-      await menuWorkspaces[section].controller.show({ organizationId: id, organizationName: state.currentOrganization?.name || id });
+      const organizationName = state.currentOrganization?.name || state.currentOrganization?.code || (id ? '当前机构' : '');
+      await menuWorkspaces[section].controller.show({ organizationId: id, organizationName });
     }
     return;
   }
@@ -372,6 +397,7 @@ async function loadAccounts(page = state.accountsPage?.page || 1) {
   const sequence = ++accountsVersion;
   state.section = 'accounts';
   state.directoryOpen = false;
+  state.directorySearch = '';
   state.accountsLoading = true;
   state.accountsError = '';
   renderWorkspace();
@@ -559,10 +585,19 @@ function openEditor(entity, original, opener) {
     };
   }
   dialog.innerHTML = editorView(editor, state.detail, state.session);
+  if (editor.options?.select) {
+    const operation = editor;
+    const select = dialog.querySelector(`select[name="${operation.options.select}"]`);
+    operation.options.picker = enhanceSearchableSelect(select, {
+      searchLabel: select.name === 'studentId' ? '搜索学生姓名或学校' : '搜索老师姓名或电话',
+      onSearch: value => searchEditorOptions(operation, value),
+      pages: dialog.querySelector('[data-editor-option-pages]'),
+    });
+  }
   updateEditorSelectionControls();
   dialog.showModal();
   const initialFocus = entity === 'delete' ? '.editor-actions [data-action="close-editor"]'
-    : '.editor-body input:not([readonly]), .editor-body select';
+    : '.editor-body input:not([readonly], [tabindex="-1"]), .editor-body select:not([tabindex="-1"]), .editor-body [data-searchable-select-trigger]';
   dialog.querySelector(initialFocus)?.focus();
   if (editor.options) void loadEditorOptions(editor, 1);
 }
@@ -612,6 +647,7 @@ function renderEditorOptions(operation, result, suggested = '') {
   const previous = select.options[select.selectedIndex];
   const pinned = [...select.options].filter(item => !item.value || item.value === 'auto');
   const candidates = options.select === 'studentId' && !options.search ? operation.original.candidates || [] : [];
+  const matchingIds = new Set(result.items.map(item => item.openid || item.id));
   const ids = new Set();
   const rows = [...candidates, ...result.items, ...(result.selected ? [result.selected] : [])].flatMap(item => {
     const id = item.openid || item.id;
@@ -619,12 +655,36 @@ function renderEditorOptions(operation, result, suggested = '') {
     ids.add(id);
     const label = options.select === 'studentId'
       ? [item.name, item.school, item.grade].filter(Boolean).join(' · ')
-      : [item.name || '未命名老师', options.select === 'teacherId' ? item.phone : ''].filter(Boolean).join(' · ');
-    return [new Option(label, id)];
+      : [item.name || '未命名老师', item.phone].filter(Boolean).join(' · ');
+    const option = new Option(label, id);
+    option.hidden = Boolean(options.search && !matchingIds.has(id));
+    return [option];
   });
-  if (previous?.value && previous.value !== 'auto' && !ids.has(previous.value)) rows.unshift(previous);
+  if (previous?.value && previous.value !== 'auto' && !ids.has(previous.value)) {
+    previous.hidden = Boolean(options.search);
+    rows.unshift(previous);
+  }
   select.replaceChildren(...pinned, ...rows);
-  select.value = selected || suggested || '';
+  const canDefault = operation.entity === 'assign' || (operation.entity === 'student' && !operation.original)
+    || options.select === 'studentId';
+  const only = canDefault && !options.search && result.total === 1 && rows.length === 1 ? rows[0].value : '';
+  select.value = options.userSelected || (selected && selected !== 'auto') ? selected : suggested || only || selected;
+}
+
+function searchEditorOptions(operation, value) {
+  if (editor !== operation || operation.saving) return;
+  const options = operation.options;
+  const search = value.trim();
+  if (search === (options.search || '')) return;
+  options.search = search;
+  options.version = (options.version || 0) + 1;
+  options.loading = true;
+  options.error = '';
+  dialog.querySelector('[data-editor-option-pages]').innerHTML = editorOptionPages(options);
+  clearTimeout(options.timer);
+  options.timer = setTimeout(() => {
+    if (editor === operation) void loadEditorOptions(operation, 1);
+  }, 220);
 }
 
 async function loadEditorOptions(operation, page = 1) {
@@ -661,6 +721,7 @@ async function loadEditorOptions(operation, page = 1) {
     if (editor === operation && options.version === sequence) {
       options.loading = false;
       region.innerHTML = editorOptionPages(options);
+      options.picker?.refresh();
       updateEditorSelectionControls();
     }
   }
@@ -955,7 +1016,10 @@ document.addEventListener('click', event => {
       break;
     }
     case 'toggle-directory':
-      setDirectoryOpen(!state.directoryOpen);
+      setDirectoryOpen(!state.directoryOpen, state.directoryOpen);
+      break;
+    case 'close-directory':
+      setDirectoryOpen(false, true);
       break;
     case 'select-organization':
       setDirectoryOpen(false, true);
@@ -967,10 +1031,7 @@ document.addEventListener('click', event => {
       void loadOrganizations();
       break;
     case 'retry-directory':
-      void loadOrganizations(state.organizationId || undefined, state.organizationsPage?.page || 1, Boolean(state.organizationId));
-      break;
-    case 'page-organizations':
-      if (!state.loadingOrganizations) void loadOrganizations(state.organizationId, Number(key), true);
+      void loadOrganizations(state.organizationId || undefined, Boolean(state.organizationId));
       break;
     case 'page-accounts':
       if (!state.accountsLoading) void loadAccounts(Number(key));
@@ -1177,16 +1238,9 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('input', event => {
-  if (event.target.hasAttribute('data-editor-option-search') && editor?.options && !editor.saving) {
-    const operation = editor;
-    const options = operation.options;
-    options.search = event.target.value.trim();
-    options.version = (options.version || 0) + 1;
-    options.loading = true;
-    clearTimeout(options.timer);
-    options.timer = setTimeout(() => {
-      if (editor === operation) void loadEditorOptions(operation, 1);
-    }, 220);
+  if (event.target.id === 'directory-search') {
+    state.directorySearch = event.target.value;
+    renderDirectoryItems();
   }
   if (event.target.id === 'record-search') {
     state.search = event.target.value;
@@ -1200,6 +1254,9 @@ document.addEventListener('input', event => {
 });
 
 document.addEventListener('change', event => {
+  if (editor?.options?.select && event.target.matches('#editor-form select') && event.target.name === editor.options.select) {
+    editor.options.userSelected = true;
+  }
   if (event.target.name === 'organizationIds' && editor?.entity === 'account') {
     const organizations = editor.organizations;
     if (event.target.checked) organizations.add(event.target.value);
@@ -1254,6 +1311,7 @@ document.addEventListener('change', event => {
     target.hidden = !showTarget;
     picker.required = showTarget && picker.name === 'studentId';
     picker.disabled = !showTarget;
+    editor.options.picker.refresh();
   }
 });
 

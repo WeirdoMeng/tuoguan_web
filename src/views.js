@@ -79,16 +79,36 @@ export function pagination(result, label, target, compact = false) {
   </nav>`;
 }
 
+function organizationCode(organization) {
+  return organization?.code ?? organization?.id ?? '';
+}
+
+export function organizationDirectoryItems(state) {
+  if (state.organizationsError) return `<div class="directory-empty">
+    <p role="status">${h(state.organizationsError)}</p>
+    ${action('重新加载', 'retry-directory', { style: 'button button-outline' })}
+  </div>`;
+  if (state.loadingOrganizations) return '<p class="directory-empty" role="status">正在加载机构…</p>';
+  const query = (state.directorySearch || '').trim().toLowerCase();
+  const items = state.organizations.filter(item => !query
+    || [item.name, organizationCode(item)].some(value => String(value ?? '').toLowerCase().includes(query)));
+  if (!items.length) return `<p class="directory-empty" role="status">${query ? '没有找到匹配的机构' : '暂无机构'}</p>`;
+  return items.map(item => {
+    const current = item.id === state.organizationId;
+    const code = organizationCode(item);
+    const name = item.name || code;
+    return `<button type="button" class="organization-option${current ? ' is-current' : ''}"
+      ${dataAction('select-organization', item.id)}${current ? ' aria-current="true"' : ''}>
+      <span class="organization-symbol" aria-hidden="true">${h(Array.from(name || '机')[0])}</span>
+      <span class="organization-option-text"><strong title="${h(name)}">${h(name)}</strong><small title="${h(code)}">${h(code)}</small></span>
+      ${current ? '<span class="directory-current-mark" aria-hidden="true">✓</span>' : ''}
+    </button>`;
+  }).join('');
+}
+
 function sidebar(state, organization, menus) {
   const platform = state.session?.role === 'platform';
-  const organizationName = organization?.name || state.organizationId || '选择机构';
-  const items = state.organizations.map(item => `
-    <button type="button" class="organization-option${item.id === state.organizationId ? ' is-current' : ''}"
-      ${dataAction('select-organization', item.id)}${item.id === state.organizationId ? ' aria-current="true"' : ''}>
-      <span class="organization-symbol" aria-hidden="true">${h(Array.from(item.name || '机')[0])}</span>
-      <span class="organization-option-text"><strong>${h(item.name)}</strong><small>${h(item.id)}</small></span>
-      <span class="organization-arrow" aria-hidden="true">›</span>
-    </button>`).join('');
+  const organizationName = organization?.name || organizationCode(organization) || '选择机构';
   return `<aside class="sidebar">
     <div class="sidebar-top">
       <div class="brand">${mark()}<strong>托管管理后台</strong></div>
@@ -104,18 +124,22 @@ function sidebar(state, organization, menus) {
           <span class="directory-current"><small>${state.organizationId ? '当前机构' : '机构'}</small><strong>${h(organizationName)}</strong></span>
           <span class="directory-chevron" aria-hidden="true"></span>
         </button>
-        <div id="directory" class="directory"${state.directoryOpen ? '' : ' hidden'}>
-          <div class="directory-heading"><h2 tabindex="-1">机构列表</h2>
-            ${platform ? `<button type="button" class="small-add" ${dataAction('add', 'organization')} aria-label="新增机构">+</button>` : ''}
+        <section id="directory" class="directory" aria-labelledby="directory-title"${state.directoryOpen ? '' : ' hidden'}>
+          <div class="directory-heading">
+            <h2 id="directory-title" tabindex="-1">切换机构</h2>
+            <div class="directory-actions">
+              ${platform ? action('新增机构', 'add', { key: 'organization', style: 'button button-outline directory-add' }) : ''}
+              <button type="button" class="directory-close" data-action="close-directory" aria-label="关闭机构列表">×</button>
+            </div>
           </div>
-          <nav class="organization-nav" aria-label="切换机构">
-            ${state.organizationsError ? `<p class="directory-empty" role="status">${h(state.organizationsError)}</p>` :
-              state.loadingOrganizations ? '<p class="directory-empty" role="status">正在加载机构</p>' :
-              items || '<p class="directory-empty">暂无机构</p>'}
-          </nav>
-          ${state.organizationsError ? action('重新加载', 'retry-directory', { style: 'button button-outline' }) :
-            pagination(state.organizationsPage, '机构', 'page-organizations', true)}
-        </div>
+          <label class="directory-search">
+            <span class="search-icon" aria-hidden="true"></span>
+            <span class="sr-only">搜索机构</span>
+            <input id="directory-search" type="search" autocomplete="off" maxlength="128" placeholder="输入机构名称或标识"
+              value="${h(state.directorySearch)}">
+          </label>
+          <nav class="organization-nav" aria-label="机构列表">${organizationDirectoryItems(state)}</nav>
+        </section>
       </div>
       <div class="sidebar-account">
         <div class="account-initial" aria-hidden="true">${h(Array.from(state.session?.username || '管')[0].toUpperCase())}</div>
@@ -166,7 +190,7 @@ function organizationBody(state) {
     <div>
       <h1 id="organization-title">${h(organization.name)}</h1>
       <dl class="org-meta">
-        <div><dt>机构标识</dt><dd class="identifier">${h(organization.id)}</dd></div>
+        <div><dt>机构标识</dt><dd class="identifier">${h(organizationCode(organization))}</dd></div>
         <div><dt>待分配学生</dt><dd>${h(counts.unassigned)} 人</dd></div>
       </dl>
     </div>
@@ -491,12 +515,13 @@ function allowedAccountMenus(item) {
 
 function accountsBody(state) {
   const names = state.organizationNames;
+  const codes = new Map(state.organizations.map(organization => [organization.id, organizationCode(organization)]));
   let content = note('暂无机构管理员账号');
   if (state.accountsLoading) content = note('正在读取后台账号');
   else if (state.accountsError) content = note('加载后台账号失败', state.accountsError, action('重新加载', 'open-accounts', { style: 'button button-outline' }));
   else if (state.accounts.length) content = table(['账号', '机构权限', '菜单权限', '状态', '操作'], state.accounts.map(item => `<tr>
     ${cell('账号', `<strong>${h(item.username)}</strong>`)}
-    ${cell('机构权限', h(item.organizationIds.map(id => Object.hasOwn(names, id) ? names[id] : id).join('、') || '—'))}
+    ${cell('机构权限', h(item.organizationIds.map(id => Object.hasOwn(names, id) ? names[id] : codes.get(id)).filter(Boolean).join('、') || '—'))}
     ${cell('菜单权限', allowedAccountMenus(item).map(({ label }) => `<span class="account-menu-tag">${h(label)}</span>`).join(' ') || '未授权')}
     ${cell('状态', status(item.active !== false))}
     ${cell('操作', `<div class="row-actions">
@@ -601,7 +626,6 @@ function studentFields(item, detail, editing) {
     ${recordPhones.length ? `<p class="editor-hint">档案联系方式 · ${recordPhones.map(h).join('、')}</p>` : ''}
   </fieldset>
   <fieldset><legend>归属与状态</legend>
-    ${editing ? '' : optionSearch('搜索老师')}
     <label class="field"><span>归属老师</span><select name="teacherOpenid">
       ${editing ? option('', '待分配', !assignment) : option('auto', '按机构规则自动分配', true)}
       ${selected ? teacherOptions([selected], assignment) : ''}
@@ -614,7 +638,7 @@ function studentFields(item, detail, editing) {
 export function accountOrganizationChoices(items, selected) {
   return items.map(organization => `<label class="choice-row">
     <input type="checkbox" name="organizationIds" value="${h(organization.id)}"${selected.has(organization.id) ? ' checked' : ''}>
-    <span>${h(organization.name)}</span></label>`).join('');
+    <span>${h(organization.name || organizationCode(organization))}</span></label>`).join('');
 }
 
 export function editorOptionPages(optionState) {
@@ -622,12 +646,6 @@ export function editorOptionPages(optionState) {
   if (optionState.error) return `<p class="editor-hint" role="status">${h(optionState.error)}</p>
     ${action('重新加载', 'editor-retry-options', { style: 'button button-outline' })}`;
   return pagination(optionState.page, '可选档案', 'editor-page-options', true);
-}
-
-function optionSearch(label) {
-  return `<label class="field"><span class="sr-only">${label}</span>
-    <input type="search" class="option-search" data-editor-option-search placeholder="${label}" maxlength="120" autocomplete="off">
-  </label>`;
 }
 
 function editorSelectionActions(group, label, paginated = false) {
@@ -668,7 +686,7 @@ function requestFields(item, detail) {
       <div><dt>联系电话</dt><dd>${h(applicant.phone)}</dd></div></dl>
       <label class="field"><span>审核结果</span><select name="decision" required>${option('', '请选择', true)}
         ${option('approve', '通过并绑定微信')}${option('reject', '拒绝申请')}</select></label>
-      <div data-review-target hidden>${optionSearch('搜索教师姓名或电话')}
+      <div data-review-target hidden>
       <label class="field"><span>关联教师档案</span><select name="teacherId" disabled>
         ${option('', '创建新教师档案', !suggested)}
         ${drafts.map(teacher => option(teacher.openid, [teacher.name, teacher.phone].filter(Boolean).join(' · '), suggested === teacher.openid)).join('')}
@@ -687,7 +705,7 @@ function requestFields(item, detail) {
     </dl>
     <label class="field"><span>审核结果</span><select name="decision" required>${option('', '请选择', true)}
       ${option('approve', '绑定到已有档案')}${option('new', '核实为新生，创建并绑定')}${option('reject', '拒绝申请')}</select></label>
-    <div data-review-target hidden>${optionSearch('搜索学生姓名或学校')}
+    <div data-review-target hidden>
     <label class="field"><span>目标学生</span><select name="studentId" disabled>${option('', '请选择学生', true)}
       ${students.map(entry => option(entry.id, [entry.name, entry.school, entry.grade, matched.has(entry.id) ? '可能匹配' : ''].filter(Boolean).join(' · '))).join('')}
     </select></label><div data-editor-option-pages></div></div>`;
@@ -702,7 +720,7 @@ export function editorView(editor, detail, session) {
   let fields;
   if (entity === 'organization') {
     fields = `${field('name', '机构名称', item.name, { required: true, maxlength: 60 })}
-      ${field('id', '机构标识', item.id, { required: !original, readonly: Boolean(original), maxlength: 64 })}`;
+      ${field('id', '机构标识', organizationCode(item), { required: !original, readonly: Boolean(original), maxlength: 64 })}`;
   } else if (entity === 'teacher') {
     const waitingForWechat = !original || item.status === 'unbound';
     fields = `${field('name', '老师姓名', item.name, { required: true, maxlength: 30 })}
@@ -754,7 +772,6 @@ export function editorView(editor, detail, session) {
     title = `分配 ${item.students.length} 名学生`;
     label = '确认分配';
     fields = `<p class="editor-hint">${item.students.map(student => h(student.name)).join('、')}</p>
-      ${optionSearch('搜索老师')}
       <label class="field"><span>负责老师</span><select name="teacherOpenid" required>${option('', '请选择启用的老师', true)}</select></label>
       <div data-editor-option-pages></div>`;
   } else if (entity === 'unlink') {
@@ -765,7 +782,7 @@ export function editorView(editor, detail, session) {
     title = `删除${entityNames[item.kind]}`;
     label = '确认删除';
     const consequences = {
-      organization: '删除后，该机构将从列表移除，原登记码失效，教师、家长和机构管理员均失去访问权限。历史档案和作业记录会保留。',
+      organization: '删除后，该机构将从列表移除，原登记码失效，教师、家长和机构管理员均失去访问权限。机构编号可以用于新建机构，原机构的历史档案和作业记录会保留。',
       teacher: '教师将失去本机构的访问权限，名下学生转为待分配。历史作业和反馈保留。',
       student: '学生会从在册名单移除，老师和家长失去访问该孩子资料的权限。历史作业和反馈保留。',
       parent: `该家长在本机构的全部${item.childCount ? ` ${item.childCount} 条` : ''}孩子绑定都会解除。学生档案和其他家长的绑定保留。`,
