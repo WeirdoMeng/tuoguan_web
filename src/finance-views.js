@@ -60,9 +60,9 @@ function stageDates(stage) {
   return '';
 }
 
-export function stageList(data, activeId) {
+export function stageList(data, activeId, search) {
   if (!data.data?.items.length || data.loading || data.error) {
-    return feedback(data, '暂无收费阶段', 'reload-stages');
+    return feedback(data, search ? '没有符合条件的收费阶段' : '暂无收费阶段', 'reload-stages');
   }
   return `<div class="fin-stage-list">${data.data.items.map(stage => {
     const dates = stageDates(stage);

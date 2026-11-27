@@ -111,6 +111,8 @@
   min-width: 0;
 }
 .meal-date-filter .field { flex: 0 1 165px; }
+.meal-post-periods { display: flex; flex-wrap: wrap; gap: 8px; }
+.meal-post-periods .button[aria-pressed="true"] { border-color: var(--forest); background: var(--tint); }
 .meal-week-nav .meal-date-filter { flex-wrap: nowrap; align-items: center; margin-bottom: 0; }
 .meal-week-nav .meal-date-filter .field { width: 148px; flex-basis: 148px; }
 .meal-week-nav .meal-date-filter button { flex: none; min-height: 44px; white-space: nowrap; }

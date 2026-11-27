@@ -55,6 +55,8 @@ const state = {
   section: 'organizations',
   accounts: [],
   accountsPage: null,
+  accountOrganizationFilter: '',
+  accountStatusFilter: 'all',
   organizationNames: {},
   accountsLoading: false,
   accountsError: '',
@@ -74,7 +76,10 @@ const state = {
   recordsError: '',
   search: '',
   status: 'all',
+  assignmentFilter: '',
   teacherFilter: '',
+  bindingFilter: '',
+  requestTypeFilter: '',
 };
 
 let sessionVersion = 0;
@@ -119,6 +124,7 @@ function renderWorkspace() {
     const host = app.querySelector('#' + key + '-slot') || document.body;
     if (root.parentNode !== host) host.append(root);
   }
+  if (focused?.dataset.accountFilter) app.querySelector('#' + focused.id)?.focus({ preventScroll: true });
   if (sidebarFocus) {
     if (state.directoryOpen && focused.id === 'directory-search') {
       const search = app.querySelector('#directory-search');
@@ -184,6 +190,8 @@ function setDirectoryOpen(open, returnFocus = false) {
 function renderRecords() {
   const list = document.querySelector('#records-list');
   if (list && state.detail) list.innerHTML = recordsList(state);
+  const refresh = app.querySelector('[data-action="refresh-records"]');
+  if (refresh) refresh.disabled = state.recordsLoading;
   updateStudentSelectionControls();
 }
 
@@ -211,7 +219,10 @@ function formError(form, message = '') {
 function resetFilters() {
   state.search = '';
   state.status = 'all';
+  state.assignmentFilter = '';
   state.teacherFilter = '';
+  state.bindingFilter = '';
+  state.requestTypeFilter = '';
   state.selectedStudents.clear();
 }
 
@@ -247,6 +258,8 @@ function setLogin(message, notice) {
   state.section = 'organizations';
   state.accounts = [];
   state.accountsPage = null;
+  state.accountOrganizationFilter = '';
+  state.accountStatusFilter = 'all';
   state.organizationNames = {};
   state.accountsLoading = false;
   state.accountsError = '';
@@ -338,6 +351,10 @@ async function loadOrganizations(preferredId = state.organizationId || remembere
     if (session !== sessionVersion || sequence !== directoryVersion) return;
     if (!Array.isArray(result?.items)) throw new Error('机构列表返回格式异常，请重试。');
     state.organizations = result.items;
+    if (state.accountOrganizationFilter && !state.organizations.some(item => item.id === state.accountOrganizationFilter)) {
+      state.accountOrganizationFilter = '';
+      state.accountsPage = null;
+    }
     state.loadingOrganizations = false;
     if (browse) return renderWorkspace();
     const next = state.organizations.find(item => item.id === preferredId) || state.organizations[0];
@@ -430,7 +447,10 @@ async function loadAccounts(page = state.accountsPage?.page || 1) {
   state.accountsError = '';
   renderWorkspace();
   try {
-    const result = await requestPage('/accounts', page, RECORDS_PAGE_SIZE);
+    const result = await requestPage('/accounts', page, RECORDS_PAGE_SIZE, {
+      organizationId: state.accountOrganizationFilter,
+      status: state.accountStatusFilter,
+    });
     if (sequence === accountsVersion) {
       state.accounts = result.items;
       state.accountsPage = result;
@@ -455,7 +475,15 @@ async function loadRecords(page = 1) {
   if (!state.detail || state.section !== 'organizations') return;
   const sequence = ++recordsVersion;
   const path = organizationPath() + '/records/' + state.tab;
-  const filters = { search: state.search.trim(), status: state.status, teacherFilter: state.teacherFilter };
+  const filters = { search: state.search.trim(), status: state.status };
+  if (state.tab === 'students') {
+    filters.assignment = state.assignmentFilter;
+    filters.teacherFilter = state.teacherFilter;
+  } else if (state.tab === 'parents') {
+    filters.binding = state.bindingFilter;
+  } else if (state.tab === 'requests') {
+    filters.type = state.requestTypeFilter;
+  }
   state.recordsLoading = true;
   state.recordsError = '';
   renderRecords();
@@ -1077,6 +1105,12 @@ document.addEventListener('click', event => {
     case 'reload-records':
       void loadRecords(Number(key) || state.recordsPage?.page || 1);
       break;
+    case 'refresh-records':
+      if (!state.recordsLoading) {
+        clearStudentSelection();
+        void loadRecords(state.recordsPage?.page || 1);
+      }
+      break;
     case 'reload-organization':
       void loadOrganization();
       break;
@@ -1316,22 +1350,25 @@ document.addEventListener('change', event => {
     void refreshCodeImages();
     return;
   }
-  if (event.target.id === 'status-filter') {
-    state.status = event.target.value;
-    const teacherFilter = document.querySelector('#teacher-filter');
-    if (teacherFilter) {
-      teacherFilter.disabled = state.status === 'archived';
+  const recordFilter = event.target.dataset.recordFilter;
+  if (recordFilter) {
+    state[recordFilter] = event.target.value;
+    if (state.tab === 'students') {
+      const assignmentFilter = app.querySelector('#assignment-filter');
+      const teacherFilter = app.querySelector('#teacher-filter');
+      assignmentFilter.disabled = state.status === 'archived';
+      if (assignmentFilter.disabled) state.assignmentFilter = assignmentFilter.value = '';
+      teacherFilter.disabled = assignmentFilter.disabled || state.assignmentFilter === 'unassigned';
       if (teacherFilter.disabled) state.teacherFilter = teacherFilter.value = '';
     }
     clearStudentSelection();
     clearTimeout(searchTimer);
     void loadRecords();
   }
-  if (event.target.id === 'teacher-filter') {
-    state.teacherFilter = event.target.value;
-    clearStudentSelection();
-    clearTimeout(searchTimer);
-    void loadRecords();
+  const accountFilter = event.target.dataset.accountFilter;
+  if (accountFilter) {
+    state[accountFilter] = event.target.value;
+    void loadAccounts(1);
   }
   const id = event.target.dataset.studentChoice;
   if (id) {

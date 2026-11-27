@@ -190,6 +190,54 @@ function teacherLabel(teacher) {
   return teacher.name || '未命名老师';
 }
 
+function recordFilters(state, teachers) {
+  const studentsTab = state.tab === 'students';
+  const teachersTab = state.tab === 'teachers';
+  const requestsTab = state.tab === 'requests';
+  const archiveMode = state.status === 'archived';
+  const searchLabels = {
+    teachers: '搜索教师姓名或电话',
+    students: '搜索学生、学校、家长或电话',
+    parents: '搜索家长姓名、电话或孩子',
+    requests: '搜索申请人、孩子或电话',
+  };
+  const searchLabel = searchLabels[state.tab];
+  const statuses = requestsTab
+    ? [['all', '全部申请'], ['pending', '待审核'], ['handled', '已处理']]
+    : [['all', '全部在册'], ['active', '启用'], ['disabled', '停用'],
+      ...(teachersTab ? [['unbound', '待绑定']] : []), ['archived', '已删除']];
+  return `<div class="filters${studentsTab ? ' filters--students' : ''}${teachersTab ? '' : ' filters--labeled'}">
+    <label class="search"><span class="search-icon" aria-hidden="true"></span><span class="sr-only">${searchLabel}</span>
+      <input id="record-search" type="search" value="${h(state.search)}" placeholder="${searchLabel}" maxlength="120" autocomplete="off">
+    </label>
+    <div class="select-filters${teachersTab ? '' : ' select-filters--labeled'}">
+      ${studentsTab ? `<label><span>分配情况</span><select id="assignment-filter" data-record-filter="assignmentFilter"${archiveMode ? ' disabled' : ''}>
+        ${option('', '全部', !state.assignmentFilter)}
+        ${option('assigned', '已分配', state.assignmentFilter === 'assigned')}
+        ${option('unassigned', '未分配', state.assignmentFilter === 'unassigned')}
+      </select></label>` : ''}
+      ${state.tab === 'parents' ? `<label><span>绑定情况</span><select id="binding-filter" data-record-filter="bindingFilter">
+        ${option('', '全部', !state.bindingFilter)}
+        ${option('bound', '已绑定', state.bindingFilter === 'bound')}
+        ${option('unbound', '未绑定', state.bindingFilter === 'unbound')}
+      </select></label>` : ''}
+      ${requestsTab ? `<label><span>申请类型</span><select id="request-type-filter" data-record-filter="requestTypeFilter">
+        ${option('', '全部类型', !state.requestTypeFilter)}
+        ${option('teacher', '教师登记', state.requestTypeFilter === 'teacher')}
+        ${option('parent', '家长登记', state.requestTypeFilter === 'parent')}
+      </select></label>` : ''}
+      ${state.tab !== 'parents' ? `<label><span${teachersTab ? ' class="sr-only"' : ''}>${requestsTab ? '审核状态' : '状态'}</span><select id="status-filter" data-record-filter="status">
+        ${statuses.map(([value, label]) => option(value, label, state.status === value)).join('')}
+      </select></label>` : ''}
+      ${studentsTab ? `<label><span>归属老师</span><select id="teacher-filter" data-record-filter="teacherFilter"${archiveMode || state.assignmentFilter === 'unassigned' ? ' disabled' : ''}>
+        ${option('', '全部老师', !state.teacherFilter)}
+        ${teachers.filter(teacher => !['archived', 'unbound'].includes(teacher.status)).map(teacher => option(teacher.openid,
+          teacherLabel(teacher) + (teacher.active === false ? '（停用）' : ''), state.teacherFilter === teacher.openid)).join('')}
+      </select></label>` : ''}
+    </div>
+  </div>`;
+}
+
 function organizationBody(state) {
   if (state.loadingOrganizations && !state.organizationId) return note('正在加载机构');
   if (state.organizationsError && !state.organizationId) {
@@ -208,7 +256,6 @@ function organizationBody(state) {
   }
 
   const { organization, teachers, counts } = state.detail;
-  const recordTab = state.tab === 'teachers' || state.tab === 'students';
   const tabs = [
     ['teachers', '教师', counts.teachers], ['students', '学生', counts.students], ['parents', '家长', counts.parents],
     ['requests', '审核', counts.requests],
@@ -229,41 +276,23 @@ function organizationBody(state) {
   ${enrollmentPanel(state)}
   <section class="records" aria-label="机构人员管理">
     <div class="records-top">
-      <nav class="record-tabs management-tabs" aria-label="机构业务">
-        ${tabs.map(([key, label, count]) => `<button type="button" ${dataAction('change-tab', key)} aria-pressed="${state.tab === key}">${label}${count == null ? '' : ` <span>${count}</span>`}</button>`).join('')}
-      </nav>
+      <div class="record-tabs-group">
+        <nav class="record-tabs management-tabs" aria-label="机构业务">
+          ${tabs.map(([key, label, count]) => `<button type="button" ${dataAction('change-tab', key)} aria-pressed="${state.tab === key}">${label}${count == null ? '' : ` <span>${count}</span>`}</button>`).join('')}
+        </nav>
+        <button type="button" class="button button-outline record-refresh" data-action="refresh-records"
+          aria-label="刷新当前列表" title="刷新当前列表"${state.recordsLoading ? ' disabled' : ''}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"
+            stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-13.7-5.7L4 8m0-5v5h5m-5 5a8 8 0 0 0 13.7 5.7L20 16m0 5v-5h-5"/></svg>
+          <span>刷新</span>
+        </button>
+      </div>
       ${state.tab === 'students' ? `<div class="management-actions">
         <button type="button" class="button button-outline" data-action="assign-selected"${state.selectedStudents.size ? '' : ' disabled'}>${assignmentButtonLabel(state.selectedStudents.size)}</button>
         ${addButton('student')}
       </div>` : state.tab === 'teachers' ? addButton('teacher') : ''}
     </div>
-    ${recordTab ? `<div class="filters">
-      <label class="search"><span class="search-icon" aria-hidden="true"></span><span class="sr-only">${state.tab === 'teachers' ? '搜索教师姓名或电话' : '搜索学生姓名、学校、家长姓名、关系或电话'}</span>
-        <input id="record-search" type="search" value="${h(state.search)}"
-          placeholder="${state.tab === 'teachers' ? '搜索教师姓名或电话' : '搜索学生、学校、家长或电话'}" maxlength="120" autocomplete="off">
-      </label>
-      <div class="select-filters">
-        <label><span class="sr-only">状态</span><select id="status-filter">
-          ${option('all', '全部在册', state.status === 'all')}
-          ${option('active', '启用', state.status === 'active')}
-          ${option('inactive', '停用', state.status === 'inactive')}
-          ${state.tab === 'teachers' ? option('unbound', '待绑定', state.status === 'unbound') : ''}
-          ${option('archived', '已删除', state.status === 'archived')}
-        </select></label>
-        ${state.tab === 'students' ? `<label><span class="sr-only">归属老师</span><select id="teacher-filter"${state.status === 'archived' ? ' disabled' : ''}>
-          ${option('', '全部老师', !state.teacherFilter)}
-          ${option('unassigned', '未分配老师', state.teacherFilter === 'unassigned')}
-          ${teachers.filter(teacher => !['archived', 'unbound'].includes(teacher.status)).map(teacher => option(teacher.openid,
-            teacherLabel(teacher) + (teacher.active === false ? '（停用）' : ''), state.teacherFilter === teacher.openid)).join('')}
-        </select></label>` : ''}
-      </div>
-    </div>` : state.tab === 'requests' ? `<div class="filters">
-      <label class="select-filters"><span class="sr-only">审核状态</span><select id="status-filter">
-        ${option('all', '全部申请', state.status === 'all')}
-        ${option('pending', '待审核', state.status === 'pending')}
-        ${option('handled', '已处理', state.status === 'handled')}
-      </select></label>
-    </div>` : ''}
+    ${recordFilters(state, teachers)}
     ${state.tab === 'students' ? `<div class="records-selection" role="group" aria-label="学生选择">
       <button type="button" class="text-button" data-action="select-page-students" disabled>全选本页</button>
       <button type="button" class="text-button" data-action="clear-selected-students" disabled>取消全选</button>
@@ -406,17 +435,16 @@ export function recordsList(state) {
     action('重新加载', 'reload-records', { style: 'button button-outline' }));
   const records = state.records;
   const pager = pagination(state.recordsPage, '机构记录', 'page-records');
+  if (!records.length && (state.search.trim() || state.assignmentFilter || state.teacherFilter
+      || state.bindingFilter || state.requestTypeFilter
+      || (!['parents', 'requests'].includes(state.tab) && !['all', 'archived'].includes(state.status)))) {
+    return summary + note('没有符合条件的记录', '', action('清除筛选', 'clear-filters', { style: 'button button-outline' }));
+  }
   if (state.tab === 'parents') return parentTable(records) + pager;
   if (state.tab === 'requests') return summary + requestTable(records, state.status) + pager;
   const archiveMode = state.status === 'archived';
   const teacherMode = state.tab === 'teachers';
-  if (!records.length) {
-    const filtered = state.search.trim() || state.teacherFilter || (!archiveMode && state.status !== 'all');
-    const title = filtered ? '没有符合条件的记录' : `暂无${archiveMode ? '已删除的' : ''}${teacherMode ? '教师' : '学生'}`;
-    return note(title, '', filtered
-      ? action('清除筛选', 'clear-filters', { style: 'button button-outline' })
-      : '');
-  }
+  if (!records.length) return note(`暂无${archiveMode ? '已删除的' : ''}${teacherMode ? '教师' : '学生'}`);
   return `<div class="table-wrap">${teacherMode
     ? teacherTable(records, state.session)
     : studentTable(records, state.detail.teachers, state.selectedStudents, canAccessAdminMenu(state.session, 'finance'))}</div>${pager}`;
@@ -551,7 +579,8 @@ function allowedAccountMenus(item) {
 function accountsBody(state) {
   const names = state.organizationNames;
   const codes = new Map(state.organizations.map(organization => [organization.id, organizationCode(organization)]));
-  let content = note('暂无机构管理员账号');
+  const filtered = state.accountOrganizationFilter || state.accountStatusFilter !== 'all';
+  let content = note(filtered ? '没有符合筛选条件的账号' : '暂无机构管理员账号');
   if (state.accountsLoading) content = note('正在读取后台账号');
   else if (state.accountsError) content = note('加载后台账号失败', state.accountsError, action('重新加载', 'open-accounts', { style: 'button button-outline' }));
   else if (state.accounts.length) content = table(['账号', '机构权限', '菜单权限', '状态', '操作'], state.accounts.map(item => `<tr>
@@ -566,7 +595,19 @@ function accountsBody(state) {
   </tr>`));
   return `<section class="organization-heading" aria-labelledby="account-title"><div><h1 id="account-title">后台账号</h1>
     <p>创建机构管理员账号，设置可管理的机构和可使用的菜单。</p></div>${addButton('account')}</section>
-    <section class="records account-records" aria-label="机构管理员账号">${content}
+    <section class="records account-records" aria-label="机构管理员账号">
+      <div class="filters filters--labeled"><div class="select-filters select-filters--labeled">
+        <label><span>授权机构</span><select id="account-organization-filter" data-account-filter="accountOrganizationFilter">
+          ${option('', '全部机构', !state.accountOrganizationFilter)}
+          ${state.organizations.map(({ id, name }) => option(id, name, state.accountOrganizationFilter === id)).join('')}
+        </select></label>
+        <label><span>状态</span><select id="account-status-filter" data-account-filter="accountStatusFilter">
+          ${option('all', '全部状态', state.accountStatusFilter === 'all')}
+          ${option('active', '启用', state.accountStatusFilter === 'active')}
+          ${option('disabled', '停用', state.accountStatusFilter === 'disabled')}
+        </select></label>
+      </div></div>
+      ${content}
       ${state.accountsLoading || state.accountsError ? '' : pagination(state.accountsPage, '后台账号', 'page-accounts')}</section>`;
 }
 

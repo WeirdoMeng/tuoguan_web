@@ -73,6 +73,13 @@ function listView(current) {
           <label class="sr-only" for="stories-keyword">搜索故事</label>
           <input id="stories-keyword" class="story-search-input" type="search" name="keyword" maxlength="100"
             value="${h(current.search)}" placeholder="搜索故事标题或简介">
+          <label class="select-filters story-search-status"><span class="sr-only">发布状态</span>
+            <select id="stories-status" name="status">
+              <option value="">全部状态</option>
+              <option value="published"${current.status === 'published' ? ' selected' : ''}>已上架</option>
+              <option value="draft"${current.status === 'draft' ? ' selected' : ''}>草稿</option>
+            </select>
+          </label>
           <button class="button button-outline" type="submit">查询</button>
         </form>
         <div class="story-toolbar-actions">
@@ -85,7 +92,7 @@ function listView(current) {
       ${current.loading ? '<p class="notice" role="status">正在读取故事…</p>'
         : current.error ? button('重新加载', 'reload')
         : page?.items.length ? `<div class="story-list">${page.items.map(storyRow).join('')}</div>`
-        : `<div class="notice"><h3>${current.keyword ? '没有匹配的故事' : '还没有故事'}</h3></div>`}
+        : `<div class="notice"><h3>${current.keyword || current.status ? '没有匹配的故事' : '还没有故事'}</h3></div>`}
     </div>
     ${page && !current.loading && !current.error ? `<footer class="editor-foot story-pagination">
       <span>共 ${h(page.total)} 篇　${h(page.page)} / ${h(totalPages)} 页</span>
@@ -241,9 +248,11 @@ export function createStoryWorkspace({ root, handleUnauthorized }) {
   let editing = null;
 
   function renderList(current) {
-    const searchWasFocused = document.activeElement?.id === 'stories-keyword';
+    const filterFocus = document.activeElement?.id;
     listDialog.innerHTML = listView(current);
-    if (searchWasFocused) listDialog.querySelector('#stories-keyword').focus({ preventScroll: true });
+    if (filterFocus === 'stories-keyword' || filterFocus === 'stories-status') {
+      listDialog.querySelector('#' + filterFocus).focus({ preventScroll: true });
+    }
   }
 
   async function load(current, page = 1) {
@@ -252,7 +261,7 @@ export function createStoryWorkspace({ root, handleUnauthorized }) {
     current.error = '';
     renderList(current);
     try {
-      const query = new URLSearchParams({ page, pageSize, keyword: current.keyword });
+      const query = new URLSearchParams({ page, pageSize, keyword: current.keyword, status: current.status });
       if (current.toolKey === idiomStoryToolKey) query.set('toolKey', current.toolKey);
       const result = await request(storyPath + '?' + query);
       if (library !== current || current.version !== version) return;
@@ -427,13 +436,18 @@ export function createStoryWorkspace({ root, handleUnauthorized }) {
   listDialog.addEventListener('submit', event => {
     if (!event.target.matches('[data-stories-search]') || !library) return;
     event.preventDefault();
-    library.keyword = library.search.trim();
+    const form = event.target;
+    library.keyword = form.elements.keyword.value.trim();
     library.search = library.keyword;
+    library.status = form.elements.status.value;
     library.notice = '';
     void load(library, 1);
   });
   listDialog.addEventListener('input', event => {
     if (library && event.target.id === 'stories-keyword') library.search = event.target.value;
+  });
+  listDialog.addEventListener('change', event => {
+    if (event.target.id === 'stories-status') event.target.form.requestSubmit();
   });
   listDialog.addEventListener('click', event => {
     const control = event.target.closest('[data-story-action]');
@@ -496,7 +510,7 @@ export function createStoryWorkspace({ root, handleUnauthorized }) {
     open(opener, toolKey = storyToolKey) {
       if (listDialog.open || !libraryNames.has(toolKey)) return;
       if (!listDialog.isConnected) root.append(listDialog, editor);
-      library = { toolKey, keyword: '', search: '', result: null, version: 0, notice: '', opener, loading: true };
+      library = { toolKey, keyword: '', search: '', status: '', result: null, version: 0, notice: '', opener, loading: true };
       void load(library, 1);
       listDialog.showModal();
     },

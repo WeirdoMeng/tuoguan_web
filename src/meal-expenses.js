@@ -6,6 +6,7 @@ import { prepareProofImage } from './proof-image.js';
 import { escapeHtml as h } from './views.js';
 
 const categories = { ingredients: '食材采购', catering: '外购餐食', supplies: '餐具耗材', other: '其他支出' };
+const receiptStatuses = { '': '全部', with: '有凭证', without: '无凭证' };
 const pageSize = 15;
 const proofLimit = 5;
 const dateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' });
@@ -133,12 +134,14 @@ export function createMealExpenseWorkspace({ root, handleUnauthorized, showToast
     <form class="expense-filters" data-expense-filter>
       <label class="field"><span>月份</span><input type="month" name="month" required value="${h(filters.month)}"></label>
       <label class="field"><span>类别</span><select name="category">${categoryOptions(filters.category, '全部类别')}</select></label>
+      <label class="field"><span>凭证状态</span><select name="receiptStatus">${Object.entries(receiptStatuses).map(([value, label]) =>
+        `<option value="${value}"${value === filters.receiptStatus ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
       <label class="field"><span>关键词</span><input type="search" name="search" placeholder="商家、经手人或备注" maxlength="80" value="${h(filters.search)}"></label>
       <button class="button button-outline" type="submit">查询</button>
     </form>
     ${loading ? '<p class="expense-empty" role="status">正在加载支出记录…</p>' : error ?
       `<div class="expense-empty"><p role="alert">${h(error)}</p>${button('重新加载', 'retry')}</div>` : result ?
-      summaryView(result, Boolean(filters.category || filters.search))
+      summaryView(result, Boolean(filters.category || filters.receiptStatus || filters.search))
       + `<section class="expense-ledger" aria-label="支出明细"><h3>支出明细</h3>${listView(result)}</section>` : ''}`;
     updateExportButton();
   }
@@ -398,7 +401,7 @@ export function createMealExpenseWorkspace({ root, handleUnauthorized, showToast
       showToast(deleting ? '支出已删除' : '支出已保存');
       const movedMonth = !deleting && values.date.slice(0, 7) !== current.filters.month;
       if (movedMonth) {
-        current.filters = { month: values.date.slice(0, 7), search: '', category: '' };
+        current.filters = { month: values.date.slice(0, 7), search: '', category: '', receiptStatus: '' };
       }
       await load(expense && !movedMonth ? current.result?.page || 1 : 1);
       if (scope === current) content.querySelector('[data-expense-action=create]')?.focus({ preventScroll: true });
@@ -420,7 +423,7 @@ export function createMealExpenseWorkspace({ root, handleUnauthorized, showToast
     if (event.target.matches('[data-expense-filter]')) {
       event.preventDefault();
       const form = new FormData(event.target);
-      scope.filters = { month: form.get('month'), category: form.get('category'), search: form.get('search').trim() };
+      scope.filters = { month: form.get('month'), category: form.get('category'), receiptStatus: form.get('receiptStatus'), search: form.get('search').trim() };
       void load();
     } else if (event.target.matches('[data-expense-editor]')) {
       event.preventDefault();
@@ -470,7 +473,7 @@ export function createMealExpenseWorkspace({ root, handleUnauthorized, showToast
       closeEditor(false);
       scope = {
         id: organizationId, name: organizationName, base: '/organizations/' + encodeURIComponent(organizationId) + '/meals/expenses',
-        filters: { month: dateFormat.format(new Date()).slice(0, 7), search: '', category: '' }, sequence: 0,
+        filters: { month: dateFormat.format(new Date()).slice(0, 7), search: '', category: '', receiptStatus: '' }, sequence: 0,
       };
       root.hidden = false;
       return load();

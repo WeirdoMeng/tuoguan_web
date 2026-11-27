@@ -9,7 +9,7 @@ function workspaceView() {
     <header class="records-top member-orders-ledger-title">
       <h2 id="member-grants-parents-title">发放会员</h2>
     </header>
-    <form class="member-grants-filters" aria-label="查找家长">
+    <form class="member-grants-filters" data-grant-parent-filters aria-label="查找家长">
       <label class="field"><span>机构</span><select name="organizationId" required disabled></select></label>
       <label class="field"><span>家长关键词</span>
         <input name="keyword" type="search" maxlength="128" placeholder="家长姓名、联系电话或学生姓名">
@@ -20,8 +20,18 @@ function workspaceView() {
   </section>
   <section class="records member-grants-section" aria-labelledby="member-grants-list-title">
     <header class="records-top member-orders-ledger-title">
-      <h2 id="member-grants-list-title">已发放资格</h2><span>全部机构</span>
+      <h2 id="member-grants-list-title">已发放资格</h2>
     </header>
+    <form class="member-grants-filters" data-grant-list-filters aria-label="筛选已发放资格">
+      <label class="field"><span>机构</span><select name="organizationId" disabled><option value="">全部机构</option></select></label>
+      <label class="field"><span>家长关键词</span>
+        <input name="keyword" type="search" maxlength="128" placeholder="家长姓名、电话或学生姓名">
+      </label>
+      <div class="member-orders-filter-actions">
+        <button type="submit" class="button button-primary">查询</button>
+        <button type="reset" class="button button-outline">重置</button>
+      </div>
+    </form>
     <div data-grant-list></div>
   </section>
   <dialog class="member-grants-dialog" aria-labelledby="member-grants-dialog-title" aria-describedby="member-grants-dialog-description">
@@ -67,9 +77,10 @@ function rowView(item, isParents, time) {
   </tr>`;
 }
 
-function listView(result, isParents, time) {
+function listView(result, isParents, time, filtered) {
   if (!result.items.length) {
-    const message = isParents ? '没有找到符合条件的家长。' : '暂无手动发放的会员资格。';
+    const message = isParents ? '没有找到符合条件的家长。'
+      : filtered ? '没有符合条件的已发放资格。' : '暂无手动发放的会员资格。';
     return `<p class="member-orders-message" role="status">${message}</p>`;
   }
   const label = isParents ? '家长查询结果' : '已发放会员';
@@ -95,16 +106,17 @@ function checkedPage(result) {
 
 export function createMembershipGrants({ root, organizationId, handleUnauthorized, showToast, time }) {
   root.innerHTML = workspaceView();
-  const form = root.querySelector('.member-grants-filters');
+  const form = root.querySelector('[data-grant-parent-filters]');
+  const grantForm = root.querySelector('[data-grant-list-filters]');
   const organization = form.elements.organizationId;
+  const grantOrganization = grantForm.elements.organizationId;
   const search = form.querySelector('button');
   const dialog = root.querySelector('dialog');
   const cancel = dialog.querySelector('[data-grant-cancel]');
   const confirm = dialog.querySelector('[data-grant-confirm]');
   const actionError = dialog.querySelector('.form-error');
-  const parents = { panel: root.querySelector('[data-grant-parents]'), page: 1, sequence: 0, items: [] };
-  const grants = { panel: root.querySelector('[data-grant-list]'), page: 1, sequence: 0, items: [] };
-  let filters = {};
+  const parents = { panel: root.querySelector('[data-grant-parents]'), page: 1, sequence: 0, items: [], filters: {} };
+  const grants = { panel: root.querySelector('[data-grant-list]'), page: 1, sequence: 0, items: [], filters: {} };
   let selected;
   let busy = false;
   let destroyed = false;
@@ -122,7 +134,7 @@ export function createMembershipGrants({ root, organizationId, handleUnauthorize
     state.items = [];
     const sequence = ++state.sequence;
     const active = () => !destroyed && state.sequence === sequence;
-    if (isParents && !filters.organizationId) {
+    if (isParents && !state.filters.organizationId) {
       state.panel.removeAttribute('aria-busy');
       state.panel.innerHTML = '<p class="member-orders-message" role="status">选择机构后查看家长。</p>';
       return;
@@ -130,7 +142,7 @@ export function createMembershipGrants({ root, organizationId, handleUnauthorize
     state.panel.setAttribute('aria-busy', 'true');
     state.panel.innerHTML = '<p class="member-orders-message" role="status">正在加载…</p>';
     try {
-      const query = new URLSearchParams({ pageSize, ...(isParents ? filters : {}) });
+      const query = new URLSearchParams({ pageSize, ...state.filters });
       const path = isParents ? grantsPath + '/parents' : grantsPath;
       const fetchPage = async number => {
         query.set('page', number);
@@ -143,7 +155,7 @@ export function createMembershipGrants({ root, organizationId, handleUnauthorize
       if (!active()) return;
       state.page = result.page;
       state.items = result.items;
-      state.panel.innerHTML = listView(result, isParents, time);
+      state.panel.innerHTML = listView(result, isParents, time, Object.values(state.filters).some(Boolean));
     } catch (error) {
       if (active() && !handleUnauthorized(error)) {
         showLoadError(state.panel, error, isParents ? 'parents' : 'grants', '加载列表失败。');
@@ -154,9 +166,14 @@ export function createMembershipGrants({ root, organizationId, handleUnauthorize
   }
 
   function searchParents() {
-    filters = { organizationId: organization.value, keyword: form.elements.keyword.value.trim() };
-    search.disabled = !filters.organizationId;
+    parents.filters = { organizationId: organization.value, keyword: form.elements.keyword.value.trim() };
+    search.disabled = !parents.filters.organizationId;
     void loadList(parents, 1);
+  }
+
+  function searchGrants() {
+    grants.filters = { organizationId: grantOrganization.value, keyword: grantForm.elements.keyword.value.trim() };
+    void loadList(grants, 1);
   }
 
   async function loadOrganizations() {
@@ -167,10 +184,12 @@ export function createMembershipGrants({ root, organizationId, handleUnauthorize
       if (destroyed) return;
       if (!Array.isArray(result?.items)) throw new Error('机构列表数据格式异常，请重试。');
       const items = result.items;
-      organization.innerHTML = `<option value="">${items.length ? '请选择机构' : '暂无机构'}</option>
-        ${items.map(item => `<option value="${h(item.id)}">${h(item.name || item.id)}</option>`).join('')}`;
+      const options = items.map(item => `<option value="${h(item.id)}">${h(item.name || item.id)}</option>`).join('');
+      organization.innerHTML = `<option value="">${items.length ? '请选择机构' : '暂无机构'}</option>${options}`;
       if (items.some(item => String(item.id) === organizationId)) organization.value = organizationId;
       organization.disabled = !items.length;
+      grantOrganization.innerHTML = '<option value="">全部机构</option>' + options;
+      grantOrganization.disabled = !items.length;
       if (items.length) searchParents();
       else parents.panel.innerHTML = '<p class="member-orders-message" role="status">暂无机构可选。</p>';
     } catch (error) {
@@ -185,7 +204,7 @@ export function createMembershipGrants({ root, organizationId, handleUnauthorize
     if (dialog.open || busy) return;
     const item = (revoke ? grants : parents).items.find(candidate => String(candidate.id) === id);
     if (!item) return;
-    selected = { id, revoke, organizationId: filters.organizationId };
+    selected = { id, revoke, organizationId: parents.filters.organizationId };
     const name = guardianLabel(item);
     dialog.querySelector('h2').textContent = revoke ? '取消会员资格' : '确认发放会员';
     dialog.querySelector('#member-grants-dialog-description').textContent = revoke
@@ -207,6 +226,15 @@ export function createMembershipGrants({ root, organizationId, handleUnauthorize
     searchParents();
   });
   organization.addEventListener('change', searchParents);
+  grantForm.addEventListener('submit', event => {
+    event.preventDefault();
+    searchGrants();
+  });
+  grantForm.addEventListener('reset', () => {
+    grants.filters = {};
+    void loadList(grants, 1);
+  });
+  grantOrganization.addEventListener('change', searchGrants);
   root.addEventListener('click', event => {
     const data = event.target.closest('button:not(:disabled)')?.dataset;
     if (!data) return;
@@ -234,7 +262,7 @@ export function createMembershipGrants({ root, organizationId, handleUnauthorize
       if (destroyed) return;
       dialog.close();
       showToast(revoke ? '已取消发放资格' : '会员资格已发放');
-      if (filters.organizationId) void loadList(parents, parents.page);
+      if (parents.filters.organizationId) void loadList(parents, parents.page);
       void loadList(grants, revoke ? grants.page : 1);
     } catch (error) {
       if (!destroyed && !handleUnauthorized(error)) {

@@ -450,6 +450,9 @@ button:disabled { cursor: wait; opacity: .62; }
 .identifier { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 12px; }
 .records { overflow: hidden; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--paper); box-shadow: var(--paper-shadow); }
 .records-top { display: flex; min-height: 66px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 18px; }
+.record-tabs-group { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.record-tabs-group .record-refresh { flex: none; gap: 6px; }
+.record-refresh svg { width: 17px; height: 17px; }
 .record-tabs { display: flex; align-items: stretch; gap: 4px; min-width: 0; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--tint); }
 :is(.record-tabs button, .fin-mode-tabs [role="tab"], .meal-tabs button, .member-orders-tabs button) {
   display: inline-flex;
@@ -498,6 +501,10 @@ button:disabled { cursor: wait; opacity: .62; }
 .search-icon::after { content: ""; position: absolute; bottom: -2px; right: -4px; width: 6px; height: 1.7px; border-radius: 2px; background: var(--leaf); transform: rotate(45deg); }
 .select-filters { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .select-filters select { min-height: var(--control-height); max-width: 180px; padding: 7px 11px; border: 1px solid var(--field-line); border-radius: var(--control-radius); background: var(--paper); color: var(--ink); }
+.filters--labeled { align-items: flex-end; }
+.select-filters--labeled > label { display: grid; gap: 4px; min-width: 112px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.select-filters--labeled select { width: 100%; min-width: 0; font-weight: 500; }
+.select-filters--labeled select:disabled { background: var(--tint); color: var(--muted); }
 .records-selection { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 8px; }
 
 .table-wrap { overflow-x: auto; }
@@ -729,10 +736,15 @@ fieldset > .field + .form-grid, .field + .activation { margin-top: 13px; }
   .record-tabs { gap: 2px; padding: 3px; }
   .record-tabs button { min-height: 44px; gap: 4px; padding-inline: 9px; font-size: 13px; }
   .records-top .button { padding: 6px 11px; }
+  .records-top .record-refresh { width: 44px; padding: 0; }
+  .record-refresh span { display: none; }
   .filters { padding: 3px 11px 12px; flex-wrap: wrap; gap: 8px; }
   .records-selection { padding-inline: 11px; }
   .search { min-height: 44px; max-width: none; flex-basis: 100%; }
   .select-filters select { min-height: 44px; }
+  .select-filters--labeled { display: grid; grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); width: 100%; }
+  .select-filters--labeled > label { min-width: 0; }
+  .select-filters--labeled select { max-width: none; padding-inline: 7px; }
   .search input, .select-filters select, .field input, .field select { font-size: 16px; }
   .table-wrap { margin-inline: 10px; overflow: visible; }
   .records-table, .records-table tbody, .records-table tr { display: block; width: 100%; }

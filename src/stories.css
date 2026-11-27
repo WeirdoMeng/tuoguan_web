@@ -30,7 +30,8 @@
   gap: 10px;
   margin-bottom: 14px;
 }
-.story-search { flex: 1 1 240px; max-width: 380px; }
+.story-search { flex: 1 1 355px; max-width: 510px; }
+.story-search-status { flex: none; }
 .story-search-input {
   width: 100%;
   min-width: 0;
@@ -115,7 +116,9 @@
   .story-dialog .editor-head, .story-dialog .editor-body, .story-dialog .editor-foot { padding-inline: 13px; }
   .story-dialog .editor-head { padding-block: 13px; }
   .story-toolbar { align-items: stretch; gap: 7px; }
-  .story-search { flex-basis: 100%; max-width: none; }
+  .story-search { display: grid; flex-basis: 100%; grid-template-columns: minmax(0, 1fr) auto; max-width: none; }
+  .story-search-input { grid-column: 1 / -1; }
+  .story-search-status select { width: 100%; max-width: none; }
   .story-toolbar-actions { justify-content: flex-end; flex: 1 1 auto; }
   .story-row { grid-template-columns: 78px minmax(0, 1fr); padding-inline: 0; }
   .story-row-actions { grid-column: 2; justify-content: flex-start; }

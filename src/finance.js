@@ -113,7 +113,7 @@ export function createFinanceWorkspace({ root, handleUnauthorized, showToast }) 
 
   function renderStages() {
     const region = content.querySelector('[data-fin-stages]');
-    if (workspace && region) region.innerHTML = stageList(workspace.stages, workspace.stage?.id);
+    if (workspace && region) region.innerHTML = stageList(workspace.stages, workspace.stage?.id, workspace.stageSearch);
   }
 
   function syncStageSettings(savedForm) {
@@ -156,7 +156,7 @@ export function createFinanceWorkspace({ root, handleUnauthorized, showToast }) 
   async function loadStages(page = 1, preferred = undefined) {
     const scope = workspace;
     if (!scope) return;
-    const loaded = await queryList(scope, scope.stages, '/stages', { page, pageSize: stagePageSize }, () => true, renderStages);
+    const loaded = await queryList(scope, scope.stages, '/stages', { page, pageSize: stagePageSize, search: scope.stageSearch }, () => true, renderStages);
     if (!loaded || workspace !== scope) return;
     const items = scope.stages.data.items;
     if (preferred) return selectStage(preferred);
@@ -217,7 +217,12 @@ export function createFinanceWorkspace({ root, handleUnauthorized, showToast }) 
       <div id="fin-panel-overview" role="tabpanel" aria-labelledby="fin-tab-overview" hidden></div>
       <div id="fin-panel-billing" class="fin-layout" role="tabpanel" aria-labelledby="fin-tab-billing">
         <aside class="records fin-stages" aria-labelledby="fin-stages-title">
-        <h2 id="fin-stages-title">收费阶段</h2><div data-fin-stages></div>
+        <h2 id="fin-stages-title">收费阶段</h2>
+        <form data-fin-form="stage-search" class="fin-search fin-stage-search">
+          <label class="field"><span class="sr-only">搜索收费阶段</span><input type="search" name="search" placeholder="搜索收费阶段" maxlength="80" value="${h(scope.stageSearch)}"></label>
+          <button type="submit" class="button button-outline">查询</button>
+        </form>
+        <div data-fin-stages></div>
         </aside><section class="fin-board" aria-label="收费阶段账单">
           <div data-fin-stage-settings></div><div data-fin-board></div>
         </section>
@@ -251,7 +256,7 @@ export function createFinanceWorkspace({ root, handleUnauthorized, showToast }) 
       id: organizationId, name: organizationName || '',
       base: '/organizations/' + encodeURIComponent(organizationId) + '/finance',
       stages: listState(), bills: listState(), stage: null, stageWrites: new Set(),
-      filters: { search: '', status: '', exporting: false },
+      stageSearch: '', filters: { search: '', status: '', exporting: false },
     };
     workspace = scope;
     root.hidden = false;
@@ -689,7 +694,10 @@ export function createFinanceWorkspace({ root, handleUnauthorized, showToast }) 
     event.stopPropagation();
     if ((type === 'stage' || type === 'stage-update') && !syncStageDateRange(event.target)) return;
     const fields = new FormData(event.target);
-    if (type === 'bill-search') {
+    if (type === 'stage-search') {
+      workspace.stageSearch = textValue(fields, 'search');
+      void loadStages(1);
+    } else if (type === 'bill-search') {
       const status = textValue(fields, 'status');
       workspace.filters.search = textValue(fields, 'search');
       workspace.filters.status = Object.hasOwn(billStatuses, status) ? status : '';

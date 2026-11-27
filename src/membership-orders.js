@@ -111,7 +111,7 @@ function scopeView() {
   <div id="member-orders-panel">
     <form class="records member-orders-filters" aria-label="筛选会员订单">
       <label class="field"><span>订单关键词</span>
-        <input name="keyword" type="search" maxlength="128" placeholder="订单号、OpenID 或道具 ID">
+        <input name="keyword" type="search" maxlength="128" placeholder="订单号、姓名或电话" title="支持商户订单号、微信单号、OpenID、道具 ID、绑定学生姓名、家长姓名和联系电话">
       </label>
       <label class="field"><span>订单状态</span>
         <select name="state"><option value="">全部状态</option>

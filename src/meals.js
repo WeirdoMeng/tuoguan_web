@@ -5,6 +5,7 @@ import { escapeHtml as h } from './views.js';
 const TABS = [['week', '每周菜谱'], ['daily', '每日餐食'], ['expenses', '费用管理']];
 const DAYS = ['周一', '周二', '周三', '周四', '周五'];
 const DISHES = [['meat', '荤菜'], ['vegetable', '素菜'], ['soup', '汤菜']];
+const POST_PERIODS = { week: '本周', month: '本月' };
 const PAGE_SIZE = 8;
 const PHOTO_LIMIT = 20;
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
@@ -24,6 +25,18 @@ function shiftDate(day, days) {
 function startOfWeek(day) {
   const number = new Date(day + 'T00:00:00Z').getUTCDay();
   return shiftDate(day, -((number + 6) % 7));
+}
+
+function postPeriod(period) {
+  const date = today();
+  if (period === 'week') {
+    const startDate = startOfWeek(date);
+    return { period, startDate, endDate: shiftDate(startDate, 6) };
+  }
+  const startDate = date.slice(0, 7) + '-01';
+  const end = new Date(startDate + 'T00:00:00Z');
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  return { period, startDate, endDate: end.toISOString().slice(0, 10) };
 }
 
 function formatDay(day) {
@@ -173,19 +186,24 @@ function weekContent(scope) {
 }
 
 function dailyView(scope) {
-  const { postDate } = scope;
+  const { postFilter } = scope;
+  const quick = `<div class="meal-post-periods" role="group" aria-label="按日期范围筛选">
+    ${Object.entries(POST_PERIODS).map(([key, label]) => `<button type="button" class="button button-outline" data-meal-action="filter-post-period"
+      data-key="${key}" aria-pressed="${postFilter?.period === key}">${label}</button>`).join('')}
+  </div>`;
+  const reset = postFilter ? button('清除筛选', 'clear-post-date', { style: 'button button-outline' }) : '';
   return `<section class="meal-panel" aria-label="每日餐食">
     <header class="meal-panel-head"><div><h2>每日餐食</h2><p data-meal-post-count hidden></p></div>
       ${button('发布餐食', 'new-post', { style: 'button button-primary' })}</header>
-    ${dateFilter('daily', postDate, postDate ? button('清除筛选', 'clear-post-date', { style: 'button button-outline' }) : '')}
+    ${dateFilter('daily', postFilter?.date || '', quick + reset)}
     <div data-meal-post-content>${listNotice('正在读取餐食…', { busy: true })}</div>
   </section>`;
 }
 
 function dailyContent(scope) {
-  const { posts, postDate, postError } = scope;
+  const { posts, postFilter, postError } = scope;
   if (postError) return listNotice(postError, { retry: 'retry-posts' });
-  if (!posts?.items?.length) return listNotice(postDate ? '所选日期没有餐食记录。' : '还没有餐食记录。');
+  if (!posts?.items?.length) return listNotice(postFilter ? '所选日期范围没有餐食记录。' : '还没有餐食记录。');
   const last = Math.max(1, Math.ceil(posts.total / PAGE_SIZE));
   return `<ul class="meal-daily-list" role="list">${posts.items.map(post => {
     const cover = safeImage(scope, post.images?.[0]);
@@ -284,7 +302,12 @@ export function createMealsWorkspace({ root, handleUnauthorized, showToast, crea
     panels.daily.innerHTML = dailyView(expected);
     try {
       const query = new URLSearchParams({ page, pageSize: PAGE_SIZE });
-      if (expected.postDate) query.set('date', expected.postDate);
+      const { date, startDate, endDate } = expected.postFilter || {};
+      if (date) query.set('date', date);
+      if (startDate) {
+        query.set('startDate', startDate);
+        query.set('endDate', endDate);
+      }
       const path = expected.path + '/posts?' + query;
       const result = await request(path);
       if (!visiting()) return;
@@ -299,8 +322,9 @@ export function createMealsWorkspace({ root, handleUnauthorized, showToast, crea
         const count = panels.daily.querySelector('[data-meal-post-count]');
         count.hidden = !expected.posts || Boolean(expected.postError);
         if (!count.hidden) {
-          const day = expected.postDate ? formatDay(expected.postDate) + ' · ' : '';
-          count.textContent = day + expected.posts.total + ' 条餐食记录';
+          const filter = expected.postFilter;
+          const range = filter?.date ? formatDay(filter.date) : filter ? POST_PERIODS[filter.period] : '';
+          count.textContent = (range ? range + ' · ' : '') + expected.posts.total + ' 条餐食记录';
         }
         panels.daily.querySelector('[data-meal-post-content]').innerHTML = dailyContent(expected);
         if (focus && expected.tab === 'daily' && document.activeElement === document.body) (panels.daily.querySelector('.meal-post-row')
@@ -593,7 +617,9 @@ export function createMealsWorkspace({ root, handleUnauthorized, showToast, crea
         renderWeekContent(expected);
         panels.week.querySelector('[data-meal-action="edit-week"]')?.focus({ preventScroll: true });
       } else {
-        showToast(expected.postDate && expected.postDate !== payload.date
+        const filter = expected.postFilter;
+        const inRange = !filter || (filter.date ? filter.date === payload.date : payload.date >= filter.startDate && payload.date <= filter.endDate);
+        showToast(!inRange
           ? `餐食记录已发布到${formatDay(payload.date)}，当前筛选保持不变。`
           : '餐食记录已发布。');
         await loadPosts(expected, 1, true);
@@ -627,8 +653,15 @@ export function createMealsWorkspace({ root, handleUnauthorized, showToast, crea
           item.dataset.key === (key || '-7'));
         target?.focus({ preventScroll: true });
       }
+    } else if (action === 'filter-post-period' && Object.hasOwn(POST_PERIODS, key)) {
+      const expected = scope;
+      expected.postFilter = postPeriod(key);
+      await loadPosts(expected, 1);
+      if (current(expected) && expected.tab === 'daily' && document.activeElement === document.body) {
+        panels.daily.querySelector('[data-meal-action="filter-post-period"][aria-pressed="true"]')?.focus({ preventScroll: true });
+      }
     } else if (action === 'clear-post-date') {
-      scope.postDate = '';
+      scope.postFilter = null;
       await loadPosts(scope, 1, true);
     } else if (action === 'page-posts' || action === 'retry-posts') await loadPosts(scope, Number(key) || scope.postPage, true);
     else if (action === 'edit-week') editWeek(control);
@@ -679,8 +712,8 @@ export function createMealsWorkspace({ root, handleUnauthorized, showToast, crea
         panels.week.querySelector('[data-meal-date-filter] input')?.focus({ preventScroll: true });
       }
     } else {
-      if (date === expected.postDate && expected.postPage === 1 && !expected.postError) return;
-      expected.postDate = date;
+      if (date === expected.postFilter?.date && expected.postPage === 1 && !expected.postError) return;
+      expected.postFilter = { date };
       await loadPosts(expected, 1, true);
     }
   });
@@ -740,7 +773,7 @@ export function createMealsWorkspace({ root, handleUnauthorized, showToast, crea
       scope = {
         id: organizationId, organizationName: organizationName || organizationId,
         path: '/organizations/' + encodeURIComponent(organizationId) + '/meals',
-        week: startOfWeek(date), weekDate: date, weekSequence: 0, postSequence: 0, postPage: 1, postDate: '',
+        week: startOfWeek(date), weekDate: date, weekSequence: 0, postSequence: 0, postPage: 1, postFilter: null,
       };
       root.hidden = false;
       head.textContent = scope.organizationName;
