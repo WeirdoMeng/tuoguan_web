@@ -26,14 +26,12 @@
 
 .meal-tabs button {
   min-width: 0;
-  min-height: 44px;
   padding: 8px clamp(8px, 1.5vw, 18px);
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
-  font-weight: 680;
-  line-height: 1.25;
+  font-weight: var(--control-weight);
 }
 
 .meal-tabs button:hover { background: var(--meal-panel); color: var(--forest); }

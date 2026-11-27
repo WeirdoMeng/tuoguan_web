@@ -244,7 +244,7 @@ export function createMealExpenseWorkspace({ root, handleUnauthorized, showToast
     const date = item?.date || dateFormat.format(new Date());
     editorView(item ? '编辑支出' : '登记支出', `<div class="expense-fields">
       <label class="field"><span>日期</span><input type="date" name="date" value="${h(date)}" required></label>
-      <label class="field"><span>支出类别</span><select name="category" required>${categoryOptions(item?.category || '', '请选择类别')}</select></label>
+      <label class="field"><span>支出类别</span><select name="category" required>${categoryOptions(item ? item.category || '' : 'ingredients', '请选择类别')}</select></label>
       <label class="field"><span>金额（元）</span><input name="amount" inputmode="decimal" placeholder="0.00" maxlength="17" value="${h(decimal(item?.amount))}" required></label>
       <label class="field"><span>经手人（选填）</span><input name="handler" maxlength="40" value="${h(item?.handler)}"></label>
       <label class="field expense-wide"><span>商家或供应商（选填）</span><input name="merchant" maxlength="80" value="${h(item?.merchant)}"></label>

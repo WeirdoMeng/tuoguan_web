@@ -78,6 +78,7 @@ function orderRow(order) {
       <small>下单 ${amount(order.priceFen)}</small></td>
     <td data-label="退款金额" class="member-orders-amount"><span>${amount(order.refundedFen, state === 'refunded' ? '金额未知' : '—')}</span></td>
     <td data-label="下单及支付"><div>${time(order.createdAt)}<small>支付 ${time(order.paidAt)}</small></div></td>
+    <td data-label="操作">${isPaid ? `<button type="button" class="text-button" data-sync-membership-order="${h(order.id)}">同步微信状态</button>` : '—'}</td>
   </tr>`;
 }
 
@@ -90,7 +91,7 @@ function listView(result) {
     ${items.length ? `<div class="table-wrap">
       <table class="records-table member-orders-table" aria-label="会员订单列表">
         <thead><tr><th scope="col">商户订单号</th><th scope="col">用户与道具</th><th scope="col">绑定学生</th><th scope="col">状态</th>
-          <th scope="col">实付金额</th><th scope="col">退款金额</th><th scope="col">下单及支付</th></tr></thead>
+          <th scope="col">实付金额</th><th scope="col">退款金额</th><th scope="col">下单及支付</th><th scope="col">操作</th></tr></thead>
         <tbody>${items.map(orderRow).join('')}</tbody>
       </table>
     </div>
@@ -186,6 +187,29 @@ export function createMembershipOrdersWorkspace({ root, handleUnauthorized, show
     endDate.min = startDate.value;
   }
 
+  async function syncOrder(button) {
+    const current = scope;
+    if (!current || current.syncing) return;
+    const id = button.dataset.syncMembershipOrder;
+    current.syncing = true;
+    button.disabled = true;
+    button.textContent = '同步中…';
+    try {
+      const { status } = await request(`${ordersPath}/${encodeURIComponent(id)}/sync`, { method: 'POST' });
+      if (scope !== current) return;
+      showToast(`同步完成 · ${statusLabels[status] || '已刷新订单'}`);
+      await load(current.page);
+    } catch (error) {
+      if (scope === current && !handleUnauthorized(error)) showToast(error.message || '同步微信订单失败，请重试。');
+    } finally {
+      current.syncing = false;
+      if (button.isConnected) {
+        button.disabled = false;
+        button.textContent = '同步微信状态';
+      }
+    }
+  }
+
   root.addEventListener('submit', event => {
     const form = event.target;
     if (!form.matches('.member-orders-filters')) return;
@@ -225,7 +249,8 @@ export function createMembershipOrdersWorkspace({ root, handleUnauthorized, show
   root.addEventListener('click', event => {
     const button = event.target.closest('button:not(:disabled)');
     if (!scope || !button) return;
-    if (button.dataset.memberOrdersTab) {
+    if (button.hasAttribute('data-sync-membership-order')) void syncOrder(button);
+    else if (button.dataset.memberOrdersTab) {
       const grants = button.dataset.memberOrdersTab === 'grants';
       for (const tab of root.querySelectorAll('[data-member-orders-tab]')) {
         tab.setAttribute('aria-pressed', String(tab === button));

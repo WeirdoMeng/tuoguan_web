@@ -12,13 +12,12 @@
   background: var(--paper);
 }
 .member-orders-tabs button {
-  min-height: 42px;
   padding: 8px 16px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
-  font-weight: 680;
+  font-weight: var(--control-weight);
 }
 .member-orders-tabs button:hover { background: var(--tint); color: var(--forest); }
 .member-orders-tabs button[aria-pressed="true"] { background: var(--forest); color: var(--nav-text); }
@@ -106,8 +105,6 @@
   gap: 12px;
   padding: 0 clamp(12px, 2cqw, 20px) 16px;
 }
-.member-grants-filters .button { min-height: 45px; }
-.member-grants-table .text-button { min-height: 40px; white-space: nowrap; }
 .member-grants-active { color: var(--forest); background: var(--tint); }
 .member-grants-active i { background: currentColor; }
 .member-grants-dialog {

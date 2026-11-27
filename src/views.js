@@ -10,6 +10,21 @@ export const entityNames = { organization: '机构', teacher: '教师', student:
 const h = escapeHtml;
 const adminPasswordMinLength = 8;
 const adminPasswordMaxLength = 128;
+const navigationIcons = {
+  personnel: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 5a3 3 0 0 1 0 6m5 9v-2a4 4 0 0 0-3-3.9"/>',
+  finance: '<path d="M20 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-2M3 8h17a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a4 4 0 0 1 0-8"/><path d="M16 12h.01"/>',
+  meals: '<path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18M19 3a6 6 0 0 0-5 6v3h5m0-9v18"/>',
+  tools: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18m-12 0v3m6-3v3"/>',
+  'membership-orders': '<path d="M4 6h16a1 1 0 0 1 1 1v2a3 3 0 0 0 0 6v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2a3 3 0 0 0 0-6V7a1 1 0 0 1 1-1Zm10 0v2m0 3v2m0 3v2"/>',
+  'third-party': '<path d="M9 3v4m6-4v4M7 7h10v3a5 5 0 0 1-10 0V7Zm5 8v3a3 3 0 0 1-3 3H5"/>',
+  accounts: '<path d="M12 22s7-3 7-9V5l-7-3-7 3v8c0 6 7 9 7 9Z"/><circle cx="12" cy="9" r="2"/><path d="M9 15a3 3 0 0 1 6 0"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+};
+
+function navigationIcon(key) {
+  return `<svg class="sidebar-nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none"
+    stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${navigationIcons[key]}</svg>`;
+}
 
 function mark() {
   return '<span class="brand-mark" aria-hidden="true"><i></i></span>';
@@ -109,12 +124,21 @@ export function organizationDirectoryItems(state) {
 function sidebar(state, organization, menus) {
   const platform = state.session?.role === 'platform';
   const organizationName = organization?.name || organizationCode(organization) || '选择机构';
+  const menuItems = menus.map(({ key, label }) =>
+    `<button type="button" class="sidebar-nav-button" data-action="open-${key}"${state.section === (key === 'personnel' ? 'organizations' : key) ? ' aria-current="page"' : ''}>${navigationIcon(key)}<span>${h(label)}</span></button>`).join('');
+  const accountEntry = platform ? `<button type="button" class="sidebar-nav-button account-nav" data-action="open-accounts"${state.section === 'accounts' ? ' aria-current="page"' : ''}>${navigationIcon('accounts')}<span>后台账号</span></button>` : '';
+  const accountPanel = `<div class="sidebar-account">
+    <div class="account-initial" aria-hidden="true">${h(Array.from(state.session?.username || '管')[0].toUpperCase())}</div>
+    <div class="sidebar-account-identity"><strong>${h(state.session?.username)}</strong><small>${platform ? '超级管理员' : '机构管理员'}</small></div>
+    <div class="sidebar-account-actions">
+      ${action('修改密码', 'change-password', { style: 'sidebar-account-action' })}
+      ${action('退出登录', 'logout', { style: 'sidebar-account-action' })}
+    </div>
+  </div>`;
   return `<aside class="sidebar">
     <div class="sidebar-top">
       <div class="brand">${mark()}<strong>托管管理后台</strong></div>
-      ${menus.length ? `<nav class="sidebar-menu" aria-label="后台菜单">
-        ${menus.map(({ key, label }) => `<button type="button" class="sidebar-nav-button" data-action="open-${key}"${state.section === (key === 'personnel' ? 'organizations' : key) ? ' aria-current="page"' : ''}>${h(label)}</button>`).join('')}
-      </nav>` : ''}
+      ${menuItems ? `<nav class="sidebar-menu" aria-label="后台菜单">${menuItems}</nav>` : ''}
     </div>
     <div class="sidebar-footer">
       <div class="organization-switcher">
@@ -141,16 +165,20 @@ function sidebar(state, organization, menus) {
           <nav class="organization-nav" aria-label="机构列表">${organizationDirectoryItems(state)}</nav>
         </section>
       </div>
-      <div class="sidebar-account">
-        <div class="account-initial" aria-hidden="true">${h(Array.from(state.session?.username || '管')[0].toUpperCase())}</div>
-        <div class="sidebar-account-identity"><strong>${h(state.session?.username)}</strong><small>${platform ? '超级管理员' : '机构管理员'}</small></div>
-        <div class="sidebar-account-actions">
-          ${action('修改密码', 'change-password', { style: 'sidebar-account-action' })}
-          ${action('退出登录', 'logout', { style: 'sidebar-account-action' })}
-        </div>
-      </div>
-      ${platform ? `<button type="button" class="sidebar-nav-button account-nav" data-action="open-accounts"${state.section === 'accounts' ? ' aria-current="page"' : ''}>后台账号</button>` : ''}
+      <button type="button" class="workspace-menu-trigger" data-action="open-workspace-menu" aria-haspopup="dialog" aria-controls="workspace-menu" aria-expanded="false">
+        ${navigationIcon('menu')}<span>菜单</span>
+      </button>
+      ${accountPanel}
+      ${accountEntry}
     </div>
+    <dialog id="workspace-menu" class="workspace-menu" aria-labelledby="workspace-menu-title">
+      <div class="workspace-menu-head">
+        <h2 id="workspace-menu-title">后台菜单</h2>
+        <button type="button" class="directory-close" data-action="close-workspace-menu" aria-label="关闭菜单">×</button>
+      </div>
+      ${menuItems || accountEntry ? `<nav class="workspace-menu-items" aria-label="后台功能">${menuItems}${accountEntry}</nav>` : ''}
+      ${accountPanel}
+    </dialog>
   </aside>`;
 }
 
@@ -180,7 +208,6 @@ function organizationBody(state) {
   }
 
   const { organization, teachers, counts } = state.detail;
-  const tabName = state.tab === 'teachers' ? '教师' : '学生';
   const recordTab = state.tab === 'teachers' || state.tab === 'students';
   const tabs = [
     ['teachers', '教师', counts.teachers], ['students', '学生', counts.students], ['parents', '家长', counts.parents],
@@ -211,9 +238,9 @@ function organizationBody(state) {
       </div>` : state.tab === 'teachers' ? addButton('teacher') : ''}
     </div>
     ${recordTab ? `<div class="filters">
-      <label class="search"><span class="search-icon" aria-hidden="true"></span><span class="sr-only">搜索${tabName}</span>
+      <label class="search"><span class="search-icon" aria-hidden="true"></span><span class="sr-only">${state.tab === 'teachers' ? '搜索教师姓名或电话' : '搜索学生姓名、学校、家长姓名、关系或电话'}</span>
         <input id="record-search" type="search" value="${h(state.search)}"
-          placeholder="${state.tab === 'teachers' ? '搜索教师姓名或电话' : '搜索学生、学校、家长姓名、关系或电话'}" maxlength="120" autocomplete="off">
+          placeholder="${state.tab === 'teachers' ? '搜索教师姓名或电话' : '搜索学生、学校、家长或电话'}" maxlength="120" autocomplete="off">
       </label>
       <div class="select-filters">
         <label><span class="sr-only">状态</span><select id="status-filter">
@@ -230,6 +257,12 @@ function organizationBody(state) {
             teacherLabel(teacher) + (teacher.active === false ? '（停用）' : ''), state.teacherFilter === teacher.openid)).join('')}
         </select></label>` : ''}
       </div>
+    </div>` : state.tab === 'requests' ? `<div class="filters">
+      <label class="select-filters"><span class="sr-only">审核状态</span><select id="status-filter">
+        ${option('all', '全部申请', state.status === 'all')}
+        ${option('pending', '待审核', state.status === 'pending')}
+        ${option('handled', '已处理', state.status === 'handled')}
+      </select></label>
     </div>` : ''}
     ${state.tab === 'students' ? `<div class="records-selection" role="group" aria-label="学生选择">
       <button type="button" class="text-button" data-action="select-page-students" disabled>全选本页</button>
@@ -365,13 +398,16 @@ function studentTable(records, teachers, selected, canViewFinance) {
 }
 
 export function recordsList(state) {
-  if (state.recordsLoading) return note('正在读取记录');
-  if (state.recordsError) return note('加载记录失败', state.recordsError,
+  const requestCounts = state.tab === 'requests' ? state.recordsPage?.statusCounts : null;
+  const summary = requestCounts ? `<p class="records-status-counts" aria-live="polite">
+    全部 ${h(requestCounts.all)} 件 · 待审核 ${h(requestCounts.pending)} 件 · 已处理 ${h(requestCounts.handled)} 件</p>` : '';
+  if (state.recordsLoading) return summary + note('正在读取记录');
+  if (state.recordsError) return summary + note('加载记录失败', state.recordsError,
     action('重新加载', 'reload-records', { style: 'button button-outline' }));
   const records = state.records;
   const pager = pagination(state.recordsPage, '机构记录', 'page-records');
   if (state.tab === 'parents') return parentTable(records) + pager;
-  if (state.tab === 'requests') return requestTable(records) + pager;
+  if (state.tab === 'requests') return summary + requestTable(records, state.status) + pager;
   const archiveMode = state.status === 'archived';
   const teacherMode = state.tab === 'teachers';
   if (!records.length) {
@@ -407,10 +443,9 @@ function parentTable(parents) {
   </tr>`));
 }
 
-function requestTable(requests) {
-  if (!requests.length) return note('暂无登记申请');
-  const ordered = [...requests].sort((left, right) => Number(right.status === 'pending') - Number(left.status === 'pending'));
-  return table(['类型', '申请资料', '状态', '操作'], ordered.map(item => {
+function requestTable(requests, status) {
+  if (!requests.length) return note(status === 'pending' ? '暂无待审核申请' : status === 'handled' ? '暂无已处理申请' : '暂无登记申请');
+  return table(['类型', '申请资料', '状态', '操作'], requests.map(item => {
     const title = item.type === 'teacher' ? item.teacher?.name : item.student?.name;
     const information = item.type === 'teacher' ? item.teacher?.phone : [item.student?.school, item.student?.grade].filter(Boolean).join(' · ');
     const guardian = item.type === 'teacher' ? '' : `<small>家长 ${h(item.parent?.guardianName || '—')} · ${h(item.parent?.relationship || '—')}</small>`;

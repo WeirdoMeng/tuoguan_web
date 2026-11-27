@@ -413,7 +413,8 @@ export function createToolsWorkspace({ root, handleUnauthorized, showToast }) {
     container.innerHTML = !current.draft ? `<section class="notice" role="status">
       <h3>${current.error ? '读取机构设置失败' : '正在读取机构设置'}</h3>
       ${current.error ? `<p>${h(current.error)}</p>${control('重新加载', 'reload-organization')}` : ''}
-    </section>` : `<form id="tools-organization-settings" novalidate>
+    </section>` : `<form id="tools-organization-settings" aria-labelledby="tools-organization-title" novalidate>
+      <header class="tools-section-head"><h2 id="tools-organization-title">当前机构设置</h2></header>
       ${current.error ? `<div class="tools-error" role="alert"><p>${h(current.error)}</p>
         ${current.conflict ? control('读取最新机构设置', 'reload-organization') : ''}
       </div>` : ''}

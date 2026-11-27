@@ -14,6 +14,7 @@ import { enhanceSearchableSelect } from './searchable-select.js';
 import { accountOrganizationChoices, assignmentButtonLabel, canSetTeacherPermissions, codesView, editorOptionPages, editorView, enrollmentCodeCard, enrollmentCodeLabels, entityNames, loginView, organizationDirectoryItems, recordsList, waitingView, workspaceView } from './views.js';
 
 const app = document.querySelector('#app');
+const narrowWorkspace = matchMedia('(max-width: 780px)');
 installDatePicker();
 const dialog = document.querySelector('#editor');
 const toast = document.querySelector('#toast');
@@ -107,8 +108,10 @@ async function requestPage(path, page, pageSize, filters) {
 function renderWorkspace() {
   const focused = document.activeElement;
   const sidebarFocus = focused?.closest('.sidebar');
+  const workspaceMenuOpen = app.querySelector('#workspace-menu')?.open;
   const directoryScroll = app.querySelector('.organization-nav')?.scrollTop || 0;
   app.innerHTML = workspaceView(state);
+  if (workspaceMenuOpen && narrowWorkspace.matches) setWorkspaceMenuOpen(true);
   const directoryList = app.querySelector('.organization-nav');
   if (state.directoryOpen && directoryList) directoryList.scrollTop = directoryScroll;
   updateStudentSelectionControls();
@@ -124,10 +127,35 @@ function renderWorkspace() {
       return;
     }
     const match = [...app.querySelectorAll('.sidebar button[data-action]:not(:disabled)')].find(button =>
-      button.dataset.action === focused.dataset.action && button.dataset.key === focused.dataset.key && !button.closest('[hidden]'));
+      button.dataset.action === focused.dataset.action && button.dataset.key === focused.dataset.key && button.getClientRects().length);
     (match || app.querySelector(state.directoryOpen ? '#directory-search' : '.directory-toggle'))?.focus({ preventScroll: true });
   }
 }
+
+function setWorkspaceMenuOpen(open) {
+  const menu = app.querySelector('#workspace-menu');
+  const trigger = app.querySelector('.workspace-menu-trigger');
+  if (!menu || !trigger || menu.open === open) return;
+  if (open) {
+    setDirectoryOpen(false);
+    menu.showModal();
+    menu.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
+  } else {
+    menu.close();
+  }
+  trigger.setAttribute('aria-expanded', String(open));
+}
+
+narrowWorkspace.addEventListener('change', ({ matches }) => {
+  if (!matches) setWorkspaceMenuOpen(false);
+});
+
+app.addEventListener('cancel', event => {
+  if (event.target.id === 'workspace-menu') {
+    event.preventDefault();
+    setWorkspaceMenuOpen(false);
+  }
+}, true);
 
 function renderDirectoryItems() {
   const list = app.querySelector('.organization-nav');
@@ -585,6 +613,7 @@ function openEditor(entity, original, opener) {
     };
   }
   dialog.innerHTML = editorView(editor, state.detail, state.session);
+  dialog.dataset.layout = entity === 'student' || (entity === 'review' && original?.type === 'parent') ? 'drawer' : 'compact';
   if (editor.options?.select) {
     const operation = editor;
     const select = dialog.querySelector(`select[name="${operation.options.select}"]`);
@@ -1004,7 +1033,15 @@ document.addEventListener('click', event => {
   const button = event.target.closest('button[data-action]');
   if (!button) return;
   const { action, key } = button.dataset;
+  const fromWorkspaceMenu = button.closest('#workspace-menu');
+  if (fromWorkspaceMenu && action !== 'close-workspace-menu') setWorkspaceMenuOpen(false);
   switch (action) {
+    case 'open-workspace-menu':
+      if (narrowWorkspace.matches) setWorkspaceMenuOpen(true);
+      break;
+    case 'close-workspace-menu':
+      setWorkspaceMenuOpen(false);
+      break;
     case 'toggle-password': {
       const input = document.getElementById(button.getAttribute('aria-controls'));
       if (!input) break;
@@ -1081,7 +1118,7 @@ document.addEventListener('click', event => {
       break;
     }
     case 'change-password':
-      openEditor('changePassword', null, button);
+      openEditor('changePassword', null, fromWorkspaceMenu ? app.querySelector('.workspace-menu-trigger') : button);
       break;
     case 'reset-password': {
       if (state.session?.role !== 'platform') break;

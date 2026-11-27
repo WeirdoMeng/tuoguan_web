@@ -137,7 +137,7 @@ function importView(toolKey) {
       <label class="field"><span>素材包文件夹</span>
         <input type="file" name="folder" webkitdirectory multiple required aria-describedby="story-folder-hint">
       </label>
-      <p class="story-help" id="story-folder-hint">选择包含 story.json 和 media 文件夹的素材包。每篇使用清单封面和整篇 MP3，已有编号会跳过。${toolKey === idiomStoryToolKey ? '原文可写入清单的 transcript 字段，也可用 transcriptFile 指定 UTF-8 文本文件，或把和 MP3 同名的 .txt 放在音频旁边。' : ''}</p>
+      <p class="story-help" id="story-folder-hint">选择包含 story.json 和 media 文件夹的素材包。每篇使用清单封面和整篇 MP3，当前故事库已有的编号会跳过。${toolKey === idiomStoryToolKey ? '原文可写入清单的 transcript 字段，也可用 transcriptFile 指定 UTF-8 文本文件，或把和 MP3 同名的 .txt 放在音频旁边。' : ''}</p>
       <label class="story-checkbox"><input type="checkbox" name="published"><span>导入后直接上架</span></label>
       <progress class="story-progress" data-import-progress max="1" value="0" aria-label="故事导入进度" hidden></progress>
       <p class="story-import-summary" data-import-summary role="status">请选择文件夹。</p>

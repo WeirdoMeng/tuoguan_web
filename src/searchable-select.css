@@ -19,19 +19,18 @@
 .searchable-select__trigger {
   display: flex;
   width: 100%;
-  min-height: 45px;
+  min-height: var(--control-height);
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 9px 13px;
+  padding: 8px 12px;
   border: 1px solid var(--field-line);
-  border-radius: 10px;
+  border-radius: var(--control-radius);
   background: var(--paper);
   color: var(--ink);
   text-align: start;
 }
 
-.editor-body .searchable-select__trigger { min-height: 49px; }
 .searchable-select__trigger > span { min-width: 0; overflow-wrap: anywhere; }
 .searchable-select__trigger::after {
   width: 8px;
@@ -64,10 +63,10 @@
 .searchable-select .searchable-select__panel input {
   width: 100%;
   min-width: 0;
-  min-height: 42px;
+  min-height: var(--control-height);
   padding: 8px 10px;
   border: 1px solid var(--field-line);
-  border-radius: 8px;
+  border-radius: var(--control-radius);
   background: var(--canvas);
   color: var(--ink);
 }

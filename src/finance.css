@@ -15,13 +15,12 @@
   background: var(--tint);
 }
 .fin-mode-tabs [role="tab"] {
-  min-height: 44px;
   padding: 7px 20px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
   color: var(--muted);
-  font-weight: 650;
+  font-weight: var(--control-weight);
 }
 .fin-mode-tabs [role="tab"][aria-selected="false"]:hover { background: #dee8da; color: var(--forest); }
 .fin-mode-tabs [aria-selected="true"] {
@@ -39,7 +38,7 @@
 .fin-stage-name { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 7px; font-weight: 690; }
 .fin-stage > small { color: var(--muted); font-size: 11px; }
 .fin-board { min-width: 0; }
-.fin-stage-settings { display: grid; gap: 13px; padding: 16px; margin-bottom: 17px; }
+.fin-stage-settings { display: grid; gap: 12px; padding: 14px; margin-bottom: 15px; }
 .fin-stage-settings h2 { min-width: 0; color: var(--forest); font-size: clamp(22px, 2.8vw, 29px); overflow-wrap: anywhere; }
 .fin-stage-fields { display: grid; align-items: end; grid-template-columns: minmax(0, 1.35fr) repeat(3, minmax(0, 1fr)); gap: 11px; }
 .finance-workspace .field input[type="date"][aria-invalid="true"] { border-color: var(--error); }
@@ -51,12 +50,12 @@
 .fin-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .fin-stage-head .button { padding-inline: 12px; }
 .fin-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 15px; }
-.fin-metrics > div { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.fin-metrics > div { min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--panel-radius); background: var(--paper); }
 .fin-metrics > div:nth-last-child(2) { border-color: #bfd2ba; background: #e7f1e3; }
 .fin-metrics > div:last-child { border-color: #e8cdc5; background: #fbede7; }
 .fin-metrics > div:last-child dd { color: var(--error); }
 .fin-metrics dt { color: var(--muted); font-size: 12px; }
-.fin-metrics dd { margin-top: 5px; color: var(--forest); font-size: clamp(17px, 2.25vw, 24px); font-weight: 750; letter-spacing: -.035em; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.fin-metrics dd { margin-top: 4px; color: var(--forest); font-size: clamp(18px, 2.25vw, 24px); font-weight: 750; line-height: 1.2; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .fin-metrics small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
 .fin-metrics--compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .fin-metrics--compact dd { font-size: clamp(15px, 3.5vw, 22px); }
