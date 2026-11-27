@@ -557,15 +557,18 @@ export function codesView(state) {
   if (state.codesLoading || !state.codesLoaded) return note('正在读取登记码');
   const offline = !state.codeGenerationAvailable;
   const local = state.codeGenerationMode === 'local';
+  const canSelectVersion = state.session.role === 'platform';
   return `${offline ? `<div class="code-notice" role="status"><strong>当前后台未连接微信发码</strong>
     <p>微信小程序码需要从已配置微信服务的后台生成。</p></div>` : local ?
     `<div class="code-notice" role="status"><strong>本机联调登记码</strong>
       <p>先用微信扫一扫打开「本地真机联调」的调试码，再在小程序里点「扫描机构二维码」，扫描下方登记码。</p></div>` :
     `<div class="code-version">
-      <p id="code-version-hint">用微信扫一扫打开小程序。正式版发布后可对外登记，体验版和开发版用于联调。</p>
-      <label><span>小程序版本</span><select id="code-version" aria-describedby="code-version-hint">
+      <p id="code-version-hint">${canSelectVersion
+        ? '小程序正式版发布后可对外登记，体验版和开发版仅供联调。'
+        : '家长和老师用微信扫描对应的登记码，按提示完成登记。'}</p>
+      ${canSelectVersion ? `<label><span>小程序版本</span><select id="code-version" aria-describedby="code-version-hint">
         ${Object.entries(codeVersions).map(([key, label]) => option(key, label, state.codeVersion === key)).join('')}
-      </select></label>
+      </select></label>` : ''}
     </div>`}
     <div class="code-grid">${Object.keys(codeLabels).map(type =>
       enrollmentCodeCard(state.codes.find(item => item.type === type) || { type }, state)).join('')}</div>`;

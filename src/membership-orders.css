@@ -30,7 +30,7 @@
   margin-bottom: 16px;
   padding: clamp(12px, 2cqw, 20px);
 }
-.member-orders-filter-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.member-orders-reset { justify-self: end; }
 .member-orders-filters .form-error { grid-column: 1 / -1; }
 .member-orders-result { display: grid; gap: 16px; min-width: 0; }
 
@@ -74,8 +74,8 @@
 .member-orders-ledger-title h2 { font-size: 17px; color: var(--forest); }
 .member-orders-ledger-title > span { color: var(--muted); font-size: 12px; }
 .member-orders-table td { min-width: 0; }
-.member-orders-students { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
-.member-orders-table .member-orders-students small { margin-top: 2px; }
+:is(.member-orders-students, .member-orders-teachers) { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.member-orders-table :is(.member-orders-students, .member-orders-teachers) small { margin-top: 2px; }
 .member-orders-parent { margin-top: 5px; padding-inline-start: 8px; border-inline-start: 1px solid var(--line); }
 .member-orders-unbound { color: var(--muted); }
 .member-orders-table time { font-variant-numeric: tabular-nums; }
@@ -123,7 +123,7 @@
 
 @container member-orders-workspace (max-width: 900px) {
   .member-orders-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .member-orders-filter-actions { grid-column: 1 / -1; justify-content: end; }
+  .member-orders-reset { grid-column: 1 / -1; }
 }
 @container member-orders-workspace (max-width: 770px) {
   .member-orders-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -146,5 +146,5 @@
   .member-orders-summary, .member-orders-filters, .member-grants-filters { grid-template-columns: minmax(0, 1fr); }
   .member-orders-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .member-orders-metrics div, .member-orders-metrics div:nth-child(-n + 3) { grid-column: auto; border-bottom: 1px solid var(--line); }
-  .member-orders-filter-actions .button { flex: 1; }
+  .member-orders-reset { justify-self: stretch; }
 }

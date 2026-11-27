@@ -471,27 +471,43 @@ function organizationPath() {
   return '/organizations/' + encodeURIComponent(state.organizationId);
 }
 
-async function loadRecords(page = 1) {
+function updateRecordCounts(counts) {
+  for (const key of ['teachers', 'students', 'parents', 'requests']) {
+    const count = counts?.[key];
+    if (!Number.isSafeInteger(count) || count < 0 || state.detail.counts[key] === count) continue;
+    state.detail.counts[key] = count;
+    const badge = app.querySelector(`.record-tabs button[data-key="${key}"] span`);
+    if (badge) badge.textContent = count;
+  }
+}
+
+async function loadRecords(page = 1, { refreshPending = false } = {}) {
   if (!state.detail || state.section !== 'organizations') return;
   const sequence = ++recordsVersion;
   const path = organizationPath() + '/records/' + state.tab;
+  const reviewTab = state.tab === 'requests';
   const filters = { search: state.search.trim(), status: state.status };
   if (state.tab === 'students') {
     filters.assignment = state.assignmentFilter;
     filters.teacherFilter = state.teacherFilter;
   } else if (state.tab === 'parents') {
     filters.binding = state.bindingFilter;
-  } else if (state.tab === 'requests') {
+  } else if (reviewTab) {
     filters.type = state.requestTypeFilter;
   }
+  const unfilteredReview = reviewTab && !filters.search && !filters.type;
   state.recordsLoading = true;
   state.recordsError = '';
   renderRecords();
   try {
-    const result = await requestPage(path, page, RECORDS_PAGE_SIZE, filters);
+    const pendingRequest = reviewTab && refreshPending && !unfilteredReview
+      ? request(pagePath(path, 1, 1, { status: 'pending' })).then(result => result.statusCounts?.pending).catch(() => null)
+      : null;
+    const [result, pending] = await Promise.all([requestPage(path, page, RECORDS_PAGE_SIZE, filters), pendingRequest]);
     if (sequence !== recordsVersion) return;
     state.records = result.items;
     state.recordsPage = result;
+    updateRecordCounts(reviewTab ? { requests: unfilteredReview ? result.statusCounts?.pending : pending } : result.counts);
   } catch (error) {
     if (sequence !== recordsVersion || handleUnauthorized(error)) return;
     state.records = [];
@@ -601,12 +617,13 @@ async function updateCode(code, operation) {
   if (code.pending) return;
   const sequence = codesVersion;
   const path = organizationPath() + '/enrollment-codes/' + encodeURIComponent(code.type);
+  const version = state.session.role === 'platform' ? state.codeVersion : 'release';
   code.pending = operation;
   code.error = '';
   code.confirmation = '';
   renderCodeCard(code);
   try {
-    const result = await request(path, { method: 'POST', body: { operation, version: state.codeVersion } });
+    const result = await request(path, { method: 'POST', body: { operation, version } });
     if (sequence !== codesVersion) return;
     code.enabled = result.enabled === true;
     code.configured = result.configured === true;
@@ -1103,12 +1120,12 @@ document.addEventListener('click', event => {
       break;
     case 'page-records':
     case 'reload-records':
-      void loadRecords(Number(key) || state.recordsPage?.page || 1);
+      void loadRecords(Number(key) || state.recordsPage?.page || 1, { refreshPending: action === 'reload-records' });
       break;
     case 'refresh-records':
       if (!state.recordsLoading) {
         clearStudentSelection();
-        void loadRecords(state.recordsPage?.page || 1);
+        void loadRecords(state.recordsPage?.page || 1, { refreshPending: true });
       }
       break;
     case 'reload-organization':
@@ -1337,7 +1354,7 @@ document.addEventListener('change', event => {
   if (event.target.matches('#editor-form input[type="checkbox"]')) {
     updateEditorSelectionControls();
   }
-  if (event.target.id === 'code-version') {
+  if (event.target.id === 'code-version' && state.session?.role === 'platform') {
     if (state.codes.some(code => code.pending && code.pending !== 'ensure')) {
       event.target.value = state.codeVersion;
       showToast('登记码正在更新，请稍后切换版本。');

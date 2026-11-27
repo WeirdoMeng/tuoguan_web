@@ -5,6 +5,7 @@ import { createMembershipGrants } from './membership-grants.js';
 import { escapeHtml as h, pagination } from './views.js';
 
 const ordersPath = '/tool-membership/orders';
+const filtersSelector = '.member-orders-filters';
 const pageSize = 20;
 const statusLabels = { pending: '待支付', awaiting_ack: '待发货确认', delivered: '已开通', refunded: '已退款', closed: '已关闭' };
 const timestamp = new Intl.DateTimeFormat('sv-SE', {
@@ -66,6 +67,13 @@ function studentsView(students) {
   ).join('')}</ul>`;
 }
 
+function teachersView(teachers) {
+  if (!Array.isArray(teachers) || !teachers.length) return '<span class="member-orders-unbound">未匹配到教师</span>';
+  return `<ul class="member-orders-teachers">${teachers.map(teacher =>
+    `<li><strong>${h(teacher.name || '教师')}</strong><small>${h(teacher.organizationName || teacher.organizationId || '—')}</small></li>`
+  ).join('')}</ul>`;
+}
+
 function orderRow(order) {
   const state = Object.hasOwn(statusLabels, order.state) ? order.state : '';
   const isPaid = state === 'awaiting_ack' || state === 'delivered' || state === 'refunded';
@@ -73,6 +81,7 @@ function orderRow(order) {
     <td data-label="订单号"><strong>${h(order.id)}</strong><small>微信单号 ${h(order.wxOrderId || '—')}</small></td>
     <td data-label="用户与道具"><span>${h(order.openid)}</span><small>道具 ${h(order.productId || '—')}</small></td>
     <td data-label="绑定学生">${studentsView(order.students)}</td>
+    <td data-label="教师身份">${teachersView(order.teachers)}</td>
     <td data-label="状态"><span class="status member-orders-state" data-state="${state}"><i aria-hidden="true"></i>${statusLabels[state] || '未知状态'}</span></td>
     <td data-label="实付金额" class="member-orders-amount"><strong>${amount(order.paidFen, isPaid ? '金额未知' : '—')}</strong>
       <small>下单 ${amount(order.priceFen)}</small></td>
@@ -90,7 +99,7 @@ function listView(result) {
     </header>
     ${items.length ? `<div class="table-wrap">
       <table class="records-table member-orders-table" aria-label="会员订单列表">
-        <thead><tr><th scope="col">商户订单号</th><th scope="col">用户与道具</th><th scope="col">绑定学生</th><th scope="col">状态</th>
+        <thead><tr><th scope="col">商户订单号</th><th scope="col">用户与道具</th><th scope="col">绑定学生</th><th scope="col">教师身份</th><th scope="col">状态</th>
           <th scope="col">实付金额</th><th scope="col">退款金额</th><th scope="col">下单及支付</th><th scope="col">操作</th></tr></thead>
         <tbody>${items.map(orderRow).join('')}</tbody>
       </table>
@@ -111,7 +120,7 @@ function scopeView() {
   <div id="member-orders-panel">
     <form class="records member-orders-filters" aria-label="筛选会员订单">
       <label class="field"><span>订单关键词</span>
-        <input name="keyword" type="search" maxlength="128" placeholder="订单号、姓名或电话" title="支持商户订单号、微信单号、OpenID、道具 ID、绑定学生姓名、家长姓名和联系电话">
+        <input name="keyword" type="search" maxlength="128" placeholder="订单号、姓名或电话" title="支持商户订单号、微信单号、OpenID、道具 ID、绑定学生姓名、家长姓名、教师姓名和家长联系电话">
       </label>
       <label class="field"><span>订单状态</span>
         <select name="state"><option value="">全部状态</option>
@@ -120,10 +129,7 @@ function scopeView() {
       </label>
       <label class="field"><span>下单开始日期</span><input type="date" name="startDate"></label>
       <label class="field"><span>下单结束日期</span><input type="date" name="endDate"></label>
-      <div class="member-orders-filter-actions">
-        <button type="submit" class="button button-primary">查询</button>
-        <button type="reset" class="button button-outline">重置</button>
-      </div>
+      <button type="reset" class="button button-outline member-orders-reset">重置</button>
       <p class="form-error" data-member-orders-filter-error role="alert" hidden></p>
     </form>
     <div class="member-orders-result" data-member-orders-result></div>
@@ -210,10 +216,10 @@ export function createMembershipOrdersWorkspace({ root, handleUnauthorized, show
     }
   }
 
-  root.addEventListener('submit', event => {
-    const form = event.target;
-    if (!form.matches('.member-orders-filters')) return;
-    event.preventDefault();
+  function searchOrders(form, delay = 0) {
+    const current = scope;
+    if (!current || !form?.matches(filtersSelector)) return;
+    clearTimeout(current.filterTimer);
     const filters = Object.fromEntries(new FormData(form));
     const error = form.querySelector('[data-member-orders-filter-error]');
     if (filters.startDate && filters.endDate && filters.startDate > filters.endDate) {
@@ -221,26 +227,46 @@ export function createMembershipOrdersWorkspace({ root, handleUnauthorized, show
       error.hidden = false;
       return;
     }
-    if (!scope) return;
     error.hidden = true;
-    scope.filters = { ...filters, keyword: filters.keyword.trim() };
-    void load(1);
+    const search = () => {
+      if (scope !== current) return;
+      current.filters = { ...filters, keyword: filters.keyword.trim() };
+      void load(1);
+    };
+    if (delay) current.filterTimer = setTimeout(search, delay);
+    else search();
+  }
+
+  root.addEventListener('submit', event => {
+    if (!event.target.matches(filtersSelector)) return;
+    event.preventDefault();
+    searchOrders(event.target);
   });
 
-  root.addEventListener('input', event => {
-    if (event.target.type !== 'date' || !event.target.form?.matches('.member-orders-filters')) return;
-    const form = event.target.form;
-    syncDateRange(form);
-    form.querySelector('[data-member-orders-filter-error]').hidden = true;
+  function onKeywordInput(event) {
+    const { name, form } = event.target;
+    if (!scope || name !== 'keyword' || !form?.matches(filtersSelector)) return;
+    if (event.isComposing) clearTimeout(scope.filterTimer);
+    else searchOrders(form, 220);
+  }
+
+  root.addEventListener('input', onKeywordInput);
+  root.addEventListener('compositionend', onKeywordInput);
+  root.addEventListener('change', event => {
+    const { name, type, form } = event.target;
+    if (!form?.matches(filtersSelector)) return;
+    if (type === 'date') syncDateRange(form);
+    if (type === 'date' || name === 'state') searchOrders(form);
   });
 
   root.addEventListener('reset', event => {
     const form = event.target;
-    if (!form.matches('.member-orders-filters')) return;
+    if (!form.matches(filtersSelector)) return;
     form.elements.startDate.max = '';
     form.elements.endDate.min = '';
     form.querySelector('[data-member-orders-filter-error]').hidden = true;
     if (scope) {
+      clearTimeout(scope.filterTimer);
       scope.filters = {};
       void load(1);
     }
@@ -280,6 +306,7 @@ export function createMembershipOrdersWorkspace({ root, handleUnauthorized, show
       return load(1);
     },
     hide() {
+      clearTimeout(scope?.filterTimer);
       scope?.grants?.destroy();
       scope = undefined;
       root.hidden = true;
