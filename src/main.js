@@ -7,11 +7,12 @@ import { createHomeworkDrawer } from './homework.js';
 import { createMealExpenseWorkspace } from './meal-expenses.js';
 import { createMealsWorkspace } from './meals.js';
 import { createMembershipOrdersWorkspace } from './membership-orders.js';
+import { createSecurityLogsWorkspace } from './security-logs.js';
 import { createToolsWorkspace } from './tools.js';
 import { createThirdPartyWorkspace } from './photo-solving-settings.js';
 import { createRegistrationCodeFile } from './registration-code-export.js';
 import { enhanceSearchableSelect } from './searchable-select.js';
-import { accountOrganizationChoices, assignmentButtonLabel, canSetTeacherPermissions, codesView, editorOptionPages, editorView, enrollmentCodeCard, enrollmentCodeLabels, entityNames, loginView, organizationDirectoryItems, recordsList, waitingView, workspaceView } from './views.js';
+import { accountOrganizationChoices, assignedTeacherIds, assignmentButtonLabel, canSetTeacherPermissions, codesView, editorOptionPages, editorView, enrollmentCodeCard, enrollmentCodeLabels, entityNames, loginView, organizationDirectoryItems, recordsList, waitingView, workspaceView } from './views.js';
 
 const app = document.querySelector('#app');
 const narrowWorkspace = matchMedia('(max-width: 780px)');
@@ -29,12 +30,15 @@ const membershipOrdersRoot = document.createElement('div');
 const membershipOrders = createMembershipOrdersWorkspace({ root: membershipOrdersRoot, handleUnauthorized, showToast });
 const thirdPartyRoot = document.createElement('div');
 const thirdParty = createThirdPartyWorkspace({ root: thirdPartyRoot, handleUnauthorized, showToast });
+const securityLogsRoot = document.createElement('div');
+const securityLogs = createSecurityLogsWorkspace({ root: securityLogsRoot, handleUnauthorized });
 const menuWorkspaces = {
   finance: { controller: finance, root: financeRoot },
   meals: { controller: meals, root: mealsRoot },
   tools: { controller: tools, root: toolsRoot },
   'membership-orders': { controller: membershipOrders, root: membershipOrdersRoot },
   'third-party': { controller: thirdParty, root: thirdPartyRoot },
+  'security-logs': { controller: securityLogs, root: securityLogsRoot },
 };
 const forbiddenMenus = { MENU_FORBIDDEN: 'personnel', FINANCE_FORBIDDEN: 'finance', MEALS_FORBIDDEN: 'meals', TOOLS_FORBIDDEN: 'tools' };
 const RECORDS_PAGE_SIZE = 20;
@@ -647,8 +651,6 @@ function openEditor(entity, original, opener) {
   if (entity === 'account') {
     editor.organizations = new Set(original?.organizationIds || []);
     editor.options = { path: '/organizations' };
-  } else if (entity === 'student' || entity === 'assign') {
-    editor.options = { path: organizationPath() + '/options/teachers', select: 'teacherOpenid' };
   } else if (entity === 'review') {
     const teacher = original.type === 'teacher';
     editor.options = {
@@ -685,10 +687,17 @@ function updateEditorSelectionControls() {
     const choices = editorChoices(group);
     const organizations = group.dataset.editorSelection === 'organizationIds' ? editor.organizations : null;
     const optionsUnavailable = organizations && (editor.options.loading || editor.options.error);
+    const isTeacherSelection = group.dataset.editorSelection === 'teacherOpenids';
+    const checkedCount = choices.filter(choice => choice.checked).length;
+    if (isTeacherSelection) {
+      dialog.querySelector('[data-teacher-selection-count]').textContent = `已选 ${checkedCount} 位`;
+    }
     group.querySelector('[data-action="editor-select-all"]').disabled = Boolean(editor.saving || optionsUnavailable)
-      || !choices.some(choice => !choice.checked);
+      || (isTeacherSelection ? !choices.some(choice => !choice.checked && !choice.closest('label').hidden)
+        : checkedCount === choices.length);
+    const allowClear = isTeacherSelection && editor.entity === 'assign' && !editor.teacherSelectionChanged;
     group.querySelector('[data-action="editor-clear-selection"]').disabled = editor.saving || (organizations
-      ? !organizations.size : !choices.some(choice => choice.checked));
+      ? !organizations.size : !allowClear && !checkedCount);
   }
 }
 
@@ -699,12 +708,15 @@ function updateOrganizationSelectionCount() {
 function setEditorSelections(group, selected) {
   if (!group || !editor || editor.saving) return;
   const organizations = group.dataset.editorSelection === 'organizationIds' ? editor.organizations : null;
+  const isTeacherSelection = group.dataset.editorSelection === 'teacherOpenids';
   if (organizations && !selected) organizations.clear();
   for (const choice of editorChoices(group)) {
+    if (selected && isTeacherSelection && choice.closest('label').hidden) continue;
     choice.checked = selected;
     if (selected && organizations) organizations.add(choice.value);
   }
   if (organizations) updateOrganizationSelectionCount();
+  if (isTeacherSelection) editor.teacherSelectionChanged = true;
   updateEditorSelectionControls();
 }
 
@@ -719,7 +731,7 @@ function renderEditorOptions(operation, result, suggested = '') {
   const select = dialog.querySelector(`select[name="${options.select}"]`);
   const selected = select.value;
   const previous = select.options[select.selectedIndex];
-  const pinned = [...select.options].filter(item => !item.value || item.value === 'auto');
+  const pinned = [...select.options].filter(item => !item.value);
   const candidates = options.select === 'studentId' && !options.search ? operation.original.candidates || [] : [];
   const matchingIds = new Set(result.items.map(item => item.openid || item.id));
   const ids = new Set();
@@ -734,15 +746,13 @@ function renderEditorOptions(operation, result, suggested = '') {
     option.hidden = Boolean(options.search && !matchingIds.has(id));
     return [option];
   });
-  if (previous?.value && previous.value !== 'auto' && !ids.has(previous.value)) {
+  if (previous?.value && !ids.has(previous.value)) {
     previous.hidden = Boolean(options.search);
     rows.unshift(previous);
   }
   select.replaceChildren(...pinned, ...rows);
-  const canDefault = operation.entity === 'assign' || (operation.entity === 'student' && !operation.original)
-    || options.select === 'studentId';
-  const only = canDefault && !options.search && result.total === 1 && rows.length === 1 ? rows[0].value : '';
-  select.value = options.userSelected || (selected && selected !== 'auto') ? selected : suggested || only || selected;
+  const only = options.select === 'studentId' && !options.search && result.total === 1 && rows.length === 1 ? rows[0].value : '';
+  select.value = options.userSelected || selected ? selected : suggested || only;
 }
 
 function searchEditorOptions(operation, value) {
@@ -773,7 +783,7 @@ async function loadEditorOptions(operation, page = 1) {
   const selected = options.select ? dialog.querySelector(`select[name="${options.select}"]`).value : '';
   const filters = operation.entity === 'account' ? {} : {
     search: options.search || '',
-    include: selected || (options.select === 'teacherOpenid' ? operation.original?.teacherOpenid || '' : ''),
+    include: selected,
     group: options.group || '',
   };
   try {
@@ -878,7 +888,11 @@ function entityPayload(entity, form, original) {
     const id = value(target);
     return { decision, ...(decision === 'approve' && id ? { [target]: id } : {}) };
   }
-  if (entity === 'assign') return { studentIds: original.students.map(student => student.id), teacherOpenid: value('teacherOpenid') };
+  if (entity === 'assign') {
+    const teacherOpenids = new FormData(form).getAll('teacherOpenids');
+    if (!teacherOpenids.length && !editor.teacherSelectionChanged) throw new Error('请勾选老师，或点击清空名单。');
+    return { studentIds: original.students.map(student => student.id), teacherOpenids };
+  }
   if (entity === 'unlink' || entity === 'delete') return undefined;
   const name = value('name');
   if (!name) throw new Error('请输入名称或姓名。');
@@ -893,7 +907,11 @@ function entityPayload(entity, form, original) {
     };
   }
 
-  const assignment = value('teacherOpenid');
+  const teacherOpenids = new FormData(form).getAll('teacherOpenids');
+  const currentTeacherIds = assignedTeacherIds(original);
+  const changeAssignment = original
+    ? currentTeacherIds.length !== teacherOpenids.length || teacherOpenids.some(id => !currentTeacherIds.includes(id))
+    : value('teacherAssignmentMode') === 'custom';
   const bound = original?.boundParentContacts ?? [];
   const family = bound.length ? {
     boundParentContacts: bound.flatMap((contact, index) => {
@@ -908,8 +926,7 @@ function entityPayload(entity, form, original) {
     grade: value('grade'),
     ...family,
     active: value('active') !== 'false',
-    ...(assignment !== 'auto' && assignment !== (original?.teacherOpenid || '')
-      ? { teacherOpenid: assignment } : {}),
+    ...(changeAssignment ? { teacherOpenids } : {}),
   };
 }
 
@@ -1156,6 +1173,11 @@ document.addEventListener('click', event => {
         void loadOrganization(undefined, undefined, 'third-party');
       }
       break;
+    case 'open-security-logs':
+      if (state.section !== 'security-logs' && canAccessAdminMenu(state.session, 'security-logs')) {
+        void loadOrganization(undefined, undefined, 'security-logs');
+      }
+      break;
     case 'student-finance-history': {
       const organizationId = state.organizationId;
       if (canAccessAdminMenu(state.session, 'finance') && organizationId) {
@@ -1326,6 +1348,14 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('input', event => {
+  if (event.target.id === 'assignment-teacher-search') {
+    const search = event.target.value.trim().normalize('NFKC').toLowerCase();
+    const rows = [...dialog.querySelectorAll('[data-assignment-teacher-row]')];
+    for (const row of rows) row.hidden = !row.textContent.normalize('NFKC').toLowerCase().includes(search);
+    dialog.querySelector('[data-teacher-search-empty]').hidden = rows.some(row => !row.hidden);
+    dialog.querySelector('[data-editor-selection="teacherOpenids"] [data-action="editor-select-all"]').textContent = search ? '全选结果' : '全选';
+    updateEditorSelectionControls();
+  }
   if (event.target.id === 'directory-search') {
     state.directorySearch = event.target.value;
     renderDirectoryItems();
@@ -1352,7 +1382,11 @@ document.addEventListener('change', event => {
     updateOrganizationSelectionCount();
   }
   if (event.target.matches('#editor-form input[type="checkbox"]')) {
+    if (event.target.name === 'teacherOpenids') editor.teacherSelectionChanged = true;
     updateEditorSelectionControls();
+  }
+  if (event.target.matches('#editor-form select[name="teacherAssignmentMode"]')) {
+    dialog.querySelector('[data-teacher-assignment]').hidden = event.target.value !== 'custom';
   }
   if (event.target.id === 'code-version' && state.session?.role === 'platform') {
     if (state.codes.some(code => code.pending && code.pending !== 'ensure')) {

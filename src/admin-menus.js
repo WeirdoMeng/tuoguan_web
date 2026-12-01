@@ -5,6 +5,7 @@ export const ADMIN_MENUS = [
   { key: 'tools', label: '实用工具', platformOnly: true },
   { key: 'membership-orders', label: '会员订单', platformOnly: true },
   { key: 'third-party', label: '三方信息', platformOnly: true },
+  { key: 'security-logs', label: '日志查询', platformOnly: true },
 ];
 
 export const INSTITUTION_ADMIN_MENUS = ADMIN_MENUS.filter(({ platformOnly }) => !platformOnly);

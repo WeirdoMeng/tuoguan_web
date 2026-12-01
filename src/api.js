@@ -7,13 +7,14 @@ export class ApiError extends Error {
 }
 
 export async function request(path, options = {}) {
-  const { method = 'GET', body, workbook = false } = options;
+  const { method = 'GET', body, workbook = false, signal } = options;
   let response;
   try {
     response = await fetch('/admin-api' + path, {
       method,
       cache: 'no-store',
       credentials: 'same-origin',
+      signal,
       ...(body === undefined ? {} : body instanceof FormData ? { body } : {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),

@@ -17,6 +17,7 @@ const navigationIcons = {
   tools: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 12h18m-12 0v3m6-3v3"/>',
   'membership-orders': '<path d="M4 6h16a1 1 0 0 1 1 1v2a3 3 0 0 0 0 6v2a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-2a3 3 0 0 0 0-6V7a1 1 0 0 1 1-1Zm10 0v2m0 3v2m0 3v2"/>',
   'third-party': '<path d="M9 3v4m6-4v4M7 7h10v3a5 5 0 0 1-10 0V7Zm5 8v3a3 3 0 0 1-3 3H5"/>',
+  'security-logs': '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4m4-18 5 5v4m-5-9v5h5M8 9h2m-2 4h3m-3 4h1"/><circle cx="16" cy="16" r="3"/><path d="m18.2 18.2 2.8 2.8"/>',
   accounts: '<path d="M12 22s7-3 7-9V5l-7-3-7 3v8c0 6 7 9 7 9Z"/><circle cx="12" cy="9" r="2"/><path d="M9 15a3 3 0 0 1 6 0"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
 };
@@ -322,7 +323,7 @@ export function workspaceView(state) {
       <header class="breadcrumb" aria-label="当前位置">
         <span>${sectionName}</span>
         ${showingAccounts ? '<span class="breadcrumb-chevron" aria-hidden="true">›</span><strong>后台账号</strong>'
-          : organization && !['third-party', 'membership-orders'].includes(activeMenu?.key)
+          : organization && !['third-party', 'membership-orders', 'security-logs'].includes(activeMenu?.key)
             ? `<span class="breadcrumb-chevron" aria-hidden="true">›</span><strong>${h(organization.name)}</strong>` : ''}
       </header>
       ${body}
@@ -400,12 +401,20 @@ function studentContacts(student) {
   <small>已绑定 ${h(student.boundParentCount ?? 0)} 人</small></div>`;
 }
 
+export function assignedTeacherIds(student) {
+  if (Array.isArray(student?.teacherOpenids)) return student.teacherOpenids;
+  return student?.teacherOpenid ? [student.teacherOpenid] : [];
+}
+
 function studentTable(records, teachers, selected, canViewFinance) {
   const teachersById = new Map(teachers.map(item => [item.openid, item]));
   return `<table class="records-table student-table">
     <thead><tr><th scope="col">学生</th><th scope="col">学校与年级</th><th scope="col">归属老师</th><th scope="col">家长联系</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
     <tbody>${records.map(student => {
-      const teacher = teachersById.get(student.teacherOpenid);
+      const assignedTeachers = assignedTeacherIds(student).map(id => {
+        const teacher = teachersById.get(id) || student.teachers?.find(item => item.openid === id);
+        return teacher ? teacherLabel(teacher) : student.teacherName || '教师';
+      });
       const homework = action('作业情况', 'student-homework', { key: student.id, style: 'text-button' });
       const finance = canViewFinance ? action('缴费记录', 'student-finance-history', { key: student.id, style: 'text-button' }) : '';
       return `<tr>
@@ -414,8 +423,8 @@ function studentTable(records, teachers, selected, canViewFinance) {
           <div class="person-mark" aria-hidden="true">${h(Array.from(student.name || '学')[0])}</div>
           <div><strong>${h(student.name)}</strong>${student.age != null && student.age !== '' ? `<small>${h(student.age)} 岁</small>` : ''}</div></div></td>
         <td data-label="学校与年级"><div>${h(student.school || '—')}${student.grade ? `<small>${h(student.grade)}</small>` : ''}</div></td>
-        <td data-label="归属老师"><div>${student.teacherOpenid && teacher?.active !== false
-          ? `<strong>${h(teacher ? teacherLabel(teacher) : student.teacherName || '教师')}</strong><small>已分配</small>`
+        <td data-label="归属老师"><div>${assignedTeachers.length
+          ? `<strong class="student-teacher-names" title="${h(assignedTeachers.join('、'))}">${h(assignedTeachers.slice(0, 2).join('、'))}${assignedTeachers.length > 2 ? '等' : ''}</strong><small>已分配 ${assignedTeachers.length} 位</small>`
           : statusLabel('待分配', false)}</div></td>
         <td data-label="家长联系">${studentContacts(student)}</td>
         <td data-label="状态">${student.status === 'archived' ? statusLabel('已删除', false) : status(student.active !== false)}</td>
@@ -652,9 +661,27 @@ function activeField(active, label = '账号状态') {
   </div>`;
 }
 
-function teacherOptions(teachers, assignment) {
-  return teachers.filter(teacher => teacher.active !== false).map(teacher =>
-    option(teacher.openid, teacherLabel(teacher), assignment === teacher.openid)).join('');
+function teacherAssignmentChoices(teachers, assignments = [], { hidden = false, bulk = false } = {}) {
+  const activeTeachers = teachers.filter(teacher => teacher.active !== false);
+  const selected = new Set(assignments);
+  return `<fieldset class="teacher-assignment" data-teacher-assignment${hidden ? ' hidden' : ''}>
+    <legend>负责老师</legend>
+    ${activeTeachers.length ? `<label class="field">
+      <span class="sr-only">搜索负责老师</span>
+      <input id="assignment-teacher-search" type="search" placeholder="搜索老师姓名或电话" autocomplete="off">
+    </label>` : ''}
+    <div class="account-selection-head">
+      <p class="editor-hint" data-teacher-selection-count aria-live="polite">已选 ${activeTeachers.filter(teacher => selected.has(teacher.openid)).length} 位</p>
+      ${editorSelectionActions('teacherOpenids', '负责老师选择', false, bulk ? '清空名单' : '取消全选')}
+    </div>
+    <div class="choice-list teacher-assignment-choices">
+      ${activeTeachers.map(teacher => `<label class="choice-row" data-assignment-teacher-row>
+        <input type="checkbox" name="teacherOpenids" value="${h(teacher.openid)}"${selected.has(teacher.openid) ? ' checked' : ''}>
+        <span><strong>${h(teacherLabel(teacher))}</strong>${teacher.phone ? `<small>${h(teacher.phone)}</small>` : ''}</span>
+      </label>`).join('')}
+    </div>
+    <p class="editor-hint" data-teacher-search-empty role="status"${activeTeachers.length ? ' hidden' : ''}>${activeTeachers.length ? '没有找到老师' : '暂无已启用的老师'}</p>
+  </fieldset>`;
 }
 
 function gradeField(value) {
@@ -686,8 +713,6 @@ function guardianFields(contact, prefix = '') {
 
 function studentFields(item, detail, editing) {
   const { teachers } = detail;
-  const assignment = editing ? item.teacherOpenid || '' : 'auto';
-  const selected = teachers.find(teacher => teacher.openid === assignment);
   const bound = item.boundParentContacts ?? [];
   const recordPhones = distinctRecordPhones(item);
   return `<fieldset class="student-editor"><legend>学生资料</legend>
@@ -705,11 +730,10 @@ function studentFields(item, detail, editing) {
     ${recordPhones.length ? `<p class="editor-hint">档案联系方式 · ${recordPhones.map(h).join('、')}</p>` : ''}
   </fieldset>
   <fieldset><legend>归属与状态</legend>
-    <label class="field"><span>归属老师</span><select name="teacherOpenid">
-      ${editing ? option('', '待分配', !assignment) : option('auto', '按机构规则自动分配', true)}
-      ${selected ? teacherOptions([selected], assignment) : ''}
-    </select></label>
-    <div data-editor-option-pages></div>
+    ${editing ? '' : `<label class="field"><span>老师分配方式</span><select name="teacherAssignmentMode">
+      ${option('all', '分配给当前全部启用老师', true)}${option('custom', '手动选择老师', false)}
+    </select></label>`}
+    ${teacherAssignmentChoices(teachers, assignedTeacherIds(item), { hidden: !editing })}
     ${activeField(item.active !== false, '档案状态')}
   </fieldset>`;
 }
@@ -727,10 +751,10 @@ export function editorOptionPages(optionState) {
   return pagination(optionState.page, '可选档案', 'editor-page-options', true);
 }
 
-function editorSelectionActions(group, label, paginated = false) {
+function editorSelectionActions(group, label, paginated = false, clearLabel = '取消全选') {
   return `<div class="editor-selection" role="group" aria-label="${h(label)}" data-editor-selection="${h(group)}">
     <button type="button" class="text-button" data-action="editor-select-all" disabled>${paginated ? '全选本页' : '全选'}</button>
-    <button type="button" class="text-button" data-action="editor-clear-selection" disabled>取消全选</button>
+    <button type="button" class="text-button" data-action="editor-clear-selection" disabled>${h(clearLabel)}</button>
   </div>`;
 }
 
@@ -806,7 +830,7 @@ export function editorView(editor, detail, session) {
       ${field('phone', '联系电话', item.phone, { type: 'tel', required: waitingForWechat, maxlength: 32 })}
       ${waitingForWechat ? '<p class="editor-hint">教师扫码登记后，在「审核」选择这份档案即可关联微信。</p>' :
         `<label class="field"><span>教师状态</span><select name="status">${Object.entries(teacherStatuses).map(([key, value]) => option(key, value, item.status === key)).join('')}</select></label>
-         <p class="editor-hint">停用后，名下学生会转为待分配。</p>`}`;
+         <p class="editor-hint">停用后，会从学生的负责老师名单中移除这位老师。</p>`}`;
   } else if (entity === 'account') {
     fields = accountFields(item, Boolean(original));
   } else if (entity === 'changePassword' || entity === 'resetPassword') {
@@ -850,9 +874,11 @@ export function editorView(editor, detail, session) {
   } else if (entity === 'assign') {
     title = `分配 ${item.students.length} 名学生`;
     label = '确认分配';
+    const activeTeachers = detail.teachers.filter(teacher => teacher.active !== false);
+    const selected = item.students.length === 1 ? assignedTeacherIds(item.students[0]) : [];
     fields = `<p class="editor-hint">${item.students.map(student => h(student.name)).join('、')}</p>
-      <label class="field"><span>负责老师</span><select name="teacherOpenid" required>${option('', '请选择启用的老师', true)}</select></label>
-      <div data-editor-option-pages></div>`;
+      <p class="editor-hint">保存后会替换所选学生的负责老师名单。</p>
+      ${teacherAssignmentChoices(detail.teachers, selected.length ? selected : activeTeachers.length === 1 ? [activeTeachers[0].openid] : [], { bulk: true })}`;
   } else if (entity === 'unlink') {
     title = '解除家长绑定';
     label = '确认解绑';
@@ -862,7 +888,7 @@ export function editorView(editor, detail, session) {
     label = '确认删除';
     const consequences = {
       organization: '删除后，该机构将从列表移除，原登记码失效，教师、家长和机构管理员均失去访问权限。机构编号可以用于新建机构，原机构的历史档案和作业记录会保留。',
-      teacher: '教师将失去本机构的访问权限，名下学生转为待分配。历史作业和反馈保留。',
+      teacher: '教师将失去本机构的访问权限，并从学生的负责老师名单中移除。历史作业和反馈保留。',
       student: '学生会从在册名单移除，老师和家长失去访问该孩子资料的权限。历史作业和反馈保留。',
       parent: `该家长在本机构的全部${item.childCount ? ` ${item.childCount} 条` : ''}孩子绑定都会解除。学生档案和其他家长的绑定保留。`,
     };
